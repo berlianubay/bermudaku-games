@@ -3,6 +3,26 @@
 // `rilis` dipakai untuk urutan "Terbaru"; `kategori` harus salah satu kunci KATEGORI di app.js.
 window.GAMES = [
   {
+    id: 'bola-kampung',
+    judul: 'Bola Kampung',
+    rilis: '2026-11-12',
+    kategori: 'singkat',
+    deskripsi: {
+      id: 'Sepak bola tiga lawan tiga di lapangan tanah, gawangnya sandal dan tanpa kiper. Bola ketinggian tidak dihitung gol. Tiga tim lawan, tiap laga dua menit.',
+      en: 'Three-a-side football on a dirt pitch with flip-flop goalposts and no keepers. Shots above the waist do not count. Three rival teams, two minutes a match.'
+    }
+  },
+  {
+    id: 'bulu-tangkis-gang',
+    judul: 'Bulu Tangkis Gang',
+    rilis: '2026-11-12',
+    kategori: 'singkat',
+    deskripsi: {
+      id: 'Main bulu tangkis satu lawan satu di gang malam hari, netnya tali rafia. Pilih lob, drop, atau smes, dan perhatikan angin dari sarung di jemuran.',
+      en: 'One-on-one badminton in a back alley at night over a raffia-string net. Choose a lob, drop or smash, and watch the wind in the sarong on the washing line.'
+    }
+  },
+  {
     id: 'layangan-putus',
     judul: 'Layangan Putus',
     rilis: '2026-11-04',

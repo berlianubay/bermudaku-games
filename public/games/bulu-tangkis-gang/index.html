@@ -1,0 +1,2257 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+<title>Bulu Tangkis Gang</title>
+<meta name="description" content="Bulu tangkis satu lawan satu di gang kampung pada malam hari. Baca angin dari sarung di jemuran, pilih lob, drop, atau smes, lalu kalahkan tiga tetangga.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kalam:wght@700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap">
+<style>
+/* Tiga baris: bilah atas (judul, skor, angin, tombol), panggung kanvas, bilah kendali.
+   Warna antarmuka diambil dari tembok kapur dan tinta malam; amber lampu jalan adalah satu-satunya aksen. */
+:root {
+  --latar: #ECE6DA;
+  --lembar: #FBF8F1;
+  --tinta: #1B2135;
+  --tinta-2: #4A5168;
+  --garis: #6E7488;
+  --garis-halus: #D5CDBD;
+  --aksen: #E8A23A;
+  --aksen-teks: #1B2135;
+  --tekan: #DCD3C2;
+  --tirai: rgba(16, 20, 34, .58);
+  --bayang: rgba(27, 33, 53, .22);
+  --font-kapur: "Kalam", "Segoe Print", "Comic Sans MS", system-ui, sans-serif;
+  --font-teks: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --latar: #121827;
+    --lembar: #1C2336;
+    --tinta: #F1ECE0;
+    --tinta-2: #B8BED0;
+    --garis: #838CA7;
+    --garis-halus: #2A3248;
+    --aksen: #F0AE45;
+    --aksen-teks: #121827;
+    --tekan: #2C3550;
+    --tirai: rgba(0, 0, 0, .64);
+    --bayang: rgba(0, 0, 0, .5);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --latar: #121827;
+  --lembar: #1C2336;
+  --tinta: #F1ECE0;
+  --tinta-2: #B8BED0;
+  --garis: #838CA7;
+  --garis-halus: #2A3248;
+  --aksen: #F0AE45;
+  --aksen-teks: #121827;
+  --tekan: #2C3550;
+  --tirai: rgba(0, 0, 0, .64);
+  --bayang: rgba(0, 0, 0, .5);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--latar);
+  color: var(--tinta);
+  font-family: var(--font-teks);
+  font-size: 15px;
+  line-height: 1.4;
+  -webkit-tap-highlight-color: transparent;
+}
+h1, h2, h3, p, ul, ol { margin: 0; }
+button { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.app {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* Bilah atas. Di layar lebar satu baris; di HP potret skor turun ke baris kedua selebar layar. */
+.atas {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "judul papan aksi";
+  align-items: center;
+  gap: 6px 16px;
+  padding: max(8px, env(safe-area-inset-top, 0px)) max(14px, env(safe-area-inset-right, 0px)) 8px max(14px, env(safe-area-inset-left, 0px));
+  border-bottom: 2px solid var(--garis-halus);
+  background: var(--latar);
+}
+.judul { grid-area: judul; font-family: var(--font-kapur); font-weight: 700; font-size: 1.6rem; line-height: 1; white-space: nowrap; }
+.papan { grid-area: papan; display: flex; align-items: center; justify-content: center; gap: 10px 22px; min-width: 0; }
+.skor { display: flex; align-items: center; gap: 8px; flex: none; }
+.sisi { display: flex; align-items: center; gap: 6px; flex: none; }
+.sisi-lawan { flex-direction: row-reverse; }
+.nama { font-weight: 700; font-size: .92rem; white-space: nowrap; }
+/* "Kamu" diberi garis bawah amber: aksen menandai milikmu, sama dengan kaos pemainmu di lapangan. */
+.nama-kamu { text-decoration: underline; text-decoration-color: var(--aksen); text-decoration-thickness: 4px; text-underline-offset: 5px; }
+.angka { font-family: var(--font-kapur); font-weight: 700; font-size: 2rem; line-height: .9; min-width: 1.2ch; text-align: center; font-variant-numeric: tabular-nums; padding-top: 4px; }
+.titik-dua { font-family: var(--font-kapur); font-weight: 700; font-size: 1.4rem; color: var(--tinta-2); }
+/* Kok kecil di samping nama menandai siapa yang servis; slotnya tetap ada supaya skor tidak bergeser. */
+.tanda-servis { width: 16px; height: 16px; flex: none; visibility: hidden; }
+.tanda-servis.aktif { visibility: visible; }
+.angin { display: flex; align-items: center; gap: 6px; font-size: .86rem; font-weight: 700; white-space: nowrap; min-width: 0; }
+.angin small { display: block; font-size: .74rem; font-weight: 600; color: var(--tinta-2); }
+.panah-angin { width: 26px; height: 18px; flex: none; transition: transform .2s; }
+.panah-angin.kiri { transform: scaleX(-1); }
+.aksi { grid-area: aksi; display: flex; gap: 8px; }
+.tombol-kecil {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 13px;
+  border-radius: 10px;
+  border: 2px solid var(--garis);
+  background: var(--lembar);
+  font-weight: 700;
+  font-size: .88rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* Panggung: kanvas memenuhi baris tengah. Gulir dan zum sentuh dimatikan hanya di sini dan di bilah kendali. */
+.panggung {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+#kanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* Outline panggung tertutup kanvas, jadi cincin fokusnya digambar sebagai lapisan di atas kanvas. */
+.panggung:focus-visible { outline: none; }
+.panggung:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border: 3px solid var(--tinta);
+  border-radius: 12px;
+  box-shadow: 0 0 0 3px var(--lembar);
+  pointer-events: none;
+}
+.petunjuk {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 28px);
+  padding: 7px 13px;
+  border-radius: 10px;
+  border: 2px solid var(--garis);
+  background: var(--lembar);
+  color: var(--tinta);
+  font-size: .86rem;
+  font-weight: 600;
+  text-align: center;
+  text-wrap: balance;
+  pointer-events: none;
+}
+/* Seruan wasit ("Keluar", "Nyangkut di net"): huruf kapur besar di papan, karena inilah kabar terpenting setelah reli. */
+.seruan {
+  position: absolute;
+  top: 62px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  width: max-content;
+  max-width: calc(100% - 28px);
+  padding: 8px 18px 9px;
+  border-radius: 12px;
+  border: 2px solid var(--garis);
+  background: var(--lembar);
+  color: var(--tinta);
+  text-align: center;
+  pointer-events: none;
+}
+.seruan b { font-family: var(--font-kapur); font-weight: 700; font-size: 2rem; line-height: 1.05; }
+.seruan span { font-size: .86rem; font-weight: 600; color: var(--tinta-2); text-wrap: balance; }
+
+/* Bilah kendali: kiri-kanan di bawah jempol kiri, Pukul lebar di bawah jempol kanan. */
+.kendali {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px max(14px, env(safe-area-inset-right, 0px)) max(10px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px));
+  border-top: 2px solid var(--garis-halus);
+  background: var(--latar);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.gerak { display: flex; gap: 10px; }
+.k-arah, .k-pukul {
+  height: 64px;
+  border-radius: 14px;
+  border: 2px solid var(--garis);
+  background: var(--lembar);
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.k-arah { width: 70px; display: grid; place-items: center; }
+.k-arah svg { width: 30px; height: 30px; }
+/* Tombol Pukul punya tiga bagian: sisi kiri selalu lob, sisi kanan selalu drop, tengah mengikuti arah yang ditahan.
+   Dengan begitu tetikus (yang tidak bisa menahan arah sambil mengklik) tetap bisa memilih pukulan. */
+.k-pukul {
+  min-width: 230px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 30% 1fr 30%;
+  align-items: center;
+  border-color: var(--tinta);
+  background: var(--aksen);
+  color: var(--aksen-teks);
+  line-height: 1;
+}
+.k-pukul .kata-pukul { font-family: var(--font-kapur); font-weight: 700; font-size: 1.65rem; padding-top: 3px; }
+.k-pukul .zona { align-self: stretch; display: grid; place-items: center; font-size: .78rem; font-weight: 800; border-color: var(--aksen-teks); border-style: dashed; border-width: 0; }
+.k-pukul .zona:first-child { border-right-width: 1.5px; }
+.k-pukul .zona:last-child { border-left-width: 1.5px; }
+/* Saat ditahan tombol turun dan bergaris tinta tebal, jadi keadaan tertekan tidak bergantung pada warna saja. */
+.k-arah[data-tahan], .k-pukul[data-tahan] { transform: translateY(2px); border-color: var(--tinta); box-shadow: inset 0 0 0 2px var(--tinta); }
+.k-arah[data-tahan] { background: var(--tekan); }
+.papan-ketik { justify-self: center; font-size: .82rem; color: var(--tinta-2); text-align: center; line-height: 1.7; text-wrap: balance; }
+kbd {
+  font-family: var(--font-teks);
+  font-weight: 700;
+  font-size: .86em;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1.5px solid var(--garis);
+  background: var(--lembar);
+  color: var(--tinta);
+  white-space: nowrap;
+}
+
+.tombol-kecil:focus-visible, .k-arah:focus-visible, .k-pukul:focus-visible, .tombol:focus-visible, .pilih-lawan:focus-visible {
+  outline: 3px solid var(--tinta);
+  outline-offset: 3px;
+}
+.tombol-kecil:active, .tombol:active { transform: translateY(1px); }
+
+/* Lembar mulai dan hasil menutup seluruh game dengan tirai, supaya muat juga di HP mendatar yang pendek. */
+.lapis {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: 12px max(12px, env(safe-area-inset-right, 0px)) 12px max(12px, env(safe-area-inset-left, 0px));
+  background: var(--tirai);
+}
+.lembar {
+  width: min(440px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  display: grid;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 2px solid var(--garis);
+  border-top: 7px solid var(--aksen);
+  background: var(--lembar);
+  color: var(--tinta);
+  box-shadow: 0 14px 34px var(--bayang);
+}
+.lembar h2 { font-family: var(--font-kapur); font-weight: 700; font-size: 1.85rem; line-height: 1.05; }
+.lembar h2:focus { outline: none; }
+.lembar p { line-height: 1.45; font-size: .93rem; }
+.lembar .redup { color: var(--tinta-2); font-size: .88rem; }
+.angka-hasil { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.angka-hasil div { display: grid; }
+.angka-hasil span { font-size: .76rem; font-weight: 700; color: var(--tinta-2); }
+.angka-hasil strong { font-family: var(--font-kapur); font-weight: 700; font-size: 1.45rem; line-height: 1.1; }
+.baris-tombol { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.baris-tombol.satu { grid-template-columns: 1fr; }
+.tombol {
+  min-height: 48px;
+  padding: 6px 14px;
+  border-radius: 12px;
+  border: 2px solid var(--garis);
+  background: transparent;
+  font-weight: 700;
+  cursor: pointer;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.tombol.utama { border-color: var(--tinta); background: var(--aksen); color: var(--aksen-teks); font-weight: 800; }
+@media (max-width: 460px) { .baris-tombol { grid-template-columns: 1fr; } }
+
+dialog {
+  width: min(600px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  padding: 16px 20px 14px;
+  border: 2px solid var(--garis);
+  border-top: 7px solid var(--aksen);
+  border-radius: 16px;
+  background: var(--lembar);
+  color: var(--tinta);
+  box-shadow: 0 16px 40px var(--bayang);
+}
+dialog::backdrop { background: var(--tirai); }
+.isi-dialog { display: grid; gap: 10px; line-height: 1.45; font-size: .93rem; }
+.isi-dialog h2 { font-family: var(--font-kapur); font-weight: 700; font-size: 1.75rem; line-height: 1.05; }
+.isi-dialog h2:focus { outline: none; }
+.isi-dialog h3 { font-size: .98rem; font-weight: 800; margin-top: 2px; }
+.isi-dialog ul { padding-left: 1.2em; display: grid; gap: 4px; }
+.isi-dialog .redup { color: var(--tinta-2); font-size: .88rem; }
+.isi-dialog form { display: flex; justify-content: flex-end; }
+.tabel-pukulan { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: baseline; margin: 0; }
+.tabel-pukulan dt { font-weight: 800; white-space: nowrap; }
+.tabel-pukulan dd { margin: 0; }
+.daftar-lawan { list-style: none; padding: 0 !important; display: grid; gap: 8px !important; }
+.pilih-lawan {
+  width: 100%;
+  min-height: 56px;
+  display: grid;
+  gap: 2px;
+  padding: 9px 13px;
+  border-radius: 12px;
+  border: 2px solid var(--garis);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.pilih-lawan b { font-size: 1rem; }
+.pilih-lawan span { font-size: .86rem; color: var(--tinta-2); }
+.pilih-lawan[aria-current="true"] { border-color: var(--tinta); border-width: 3px; }
+.pilih-lawan[aria-disabled="true"] { cursor: not-allowed; border-style: dashed; }
+
+/* HP potret dan layar sempit: judul dan tombol di baris pertama, skor dan angin selebar layar di baris kedua. */
+@media (max-width: 720px) {
+  .atas { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "judul aksi" "papan papan"; padding-bottom: 6px; }
+  .judul { font-size: 1.35rem; }
+  .papan { justify-content: space-between; }
+  .papan-ketik { display: none; }
+  .kendali { grid-template-columns: auto 1fr; }
+  .k-pukul { justify-self: end; min-width: 0; width: 100%; max-width: 240px; }
+}
+@media (max-width: 400px) {
+  .judul { font-size: 1.22rem; }
+  .tombol-kecil { padding: 0 10px; font-size: .84rem; }
+  .k-arah { width: 64px; }
+  .gerak { gap: 8px; }
+  .angka { font-size: 1.85rem; }
+  .nama { font-size: .86rem; }
+  .papan { gap: 8px; }
+}
+/* HP mendatar yang pendek: semua bilah dirampingkan supaya lapangan tetap lega. */
+@media (max-height: 460px) and (orientation: landscape) {
+  .atas { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "judul papan aksi"; padding-top: max(4px, env(safe-area-inset-top, 0px)); padding-bottom: 4px; }
+  .judul { font-size: 1.15rem; }
+  .angka { font-size: 1.6rem; }
+  .papan { justify-content: center; }
+  .kendali { padding-top: 6px; padding-bottom: max(6px, env(safe-area-inset-bottom, 0px)); grid-template-columns: auto 1fr auto; }
+  .k-arah, .k-pukul { height: 52px; }
+  .k-pukul { width: auto; min-width: 220px; }
+  .seruan { top: 50px; }
+  .seruan b { font-size: 1.6rem; }
+  .papan-ketik { display: none; }
+}
+@media (max-height: 460px) and (orientation: landscape) and (max-width: 780px) { .judul { display: none; } }
+
+/* Mode kartu: hanya lapangan, untuk gambar kartu 480x480. */
+.app.kartu { grid-template-rows: minmax(0, 1fr); }
+.app.kartu .atas, .app.kartu .kendali, .app.kartu .petunjuk, .app.kartu .seruan, .app.kartu .lapis { display: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .panah-angin { transition: none; }
+}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="atas">
+    <h1 class="judul">Bulu Tangkis Gang</h1>
+    <div class="papan">
+      <div class="skor" role="group" aria-label="Skor">
+        <div class="sisi">
+          <svg class="tanda-servis" id="servis-kamu" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.6 1.6 H11.4 L9.3 10 H6.7 Z" fill="var(--lembar)" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M8 2 V9.6" stroke="currentColor" stroke-width="1.1"/><circle cx="8" cy="12.2" r="2.7" fill="currentColor"/></svg>
+          <span class="nama nama-kamu">Kamu</span>
+          <span class="angka" id="skor-kamu">0</span>
+        </div>
+        <span class="titik-dua" aria-hidden="true">:</span>
+        <div class="sisi sisi-lawan">
+          <svg class="tanda-servis" id="servis-lawan" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.6 1.6 H11.4 L9.3 10 H6.7 Z" fill="var(--lembar)" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M8 2 V9.6" stroke="currentColor" stroke-width="1.1"/><circle cx="8" cy="12.2" r="2.7" fill="currentColor"/></svg>
+          <span class="nama" id="nama-lawan">Pak RT</span>
+          <span class="angka" id="skor-lawan">0</span>
+        </div>
+        <span class="sr" id="skor-sr"></span>
+      </div>
+      <div class="angin" id="angin">
+        <svg class="panah-angin" id="panah-angin" viewBox="0 0 30 18" aria-hidden="true">
+          <path id="panah-batang" d="M2 9 H24 M17 3 L25 9 L17 15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span><span id="angin-kuat">Tenang</span><small id="angin-arah">angin</small></span>
+      </div>
+    </div>
+    <div class="aksi">
+      <button class="tombol-kecil" type="button" id="b-lawan">Lawan</button>
+      <button class="tombol-kecil" type="button" id="b-cara">Cara main</button>
+    </div>
+  </header>
+
+  <main class="panggung" id="panggung" tabindex="0" role="application" aria-roledescription="lapangan" aria-label="Lapangan bulu tangkis di gang. Gerak dengan panah kiri dan kanan, pukul dengan Spasi." aria-describedby="papan-ketik">
+    <canvas id="kanvas"></canvas>
+    <p class="petunjuk" id="petunjuk" hidden></p>
+    <div class="seruan" id="seruan" hidden><b id="seruan-judul"></b><span id="seruan-sub"></span></div>
+    <p class="sr" id="umum" aria-live="polite"></p>
+  </main>
+
+  <footer class="kendali">
+    <div class="gerak">
+      <button class="k-arah" type="button" id="k-kiri" aria-label="Gerak kiri, menjauhi net" aria-keyshortcuts="ArrowLeft A">
+        <svg viewBox="0 0 30 30" aria-hidden="true"><path d="M19 6 L9 15 L19 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="k-arah" type="button" id="k-kanan" aria-label="Gerak kanan, mendekati net" aria-keyshortcuts="ArrowRight D">
+        <svg viewBox="0 0 30 30" aria-hidden="true"><path d="M11 6 L21 15 L11 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+    <p class="papan-ketik" id="papan-ketik"><kbd>←</kbd> <kbd>→</kbd> gerak, <kbd>Spasi</kbd> pukul. Saat memukul tahan <kbd>←</kbd> untuk lob, <kbd>→</kbd> untuk drop, tanpa arah untuk smes.</p>
+    <button class="k-pukul" type="button" id="k-pukul" aria-keyshortcuts="Space J K" aria-label="Pukul. Sisi kiri tombol untuk lob, sisi kanan untuk drop.">
+      <span class="zona" aria-hidden="true">lob</span><span class="kata-pukul">Pukul</span><span class="zona" aria-hidden="true">drop</span>
+    </button>
+  </footer>
+
+  <div class="lapis" id="lapis" hidden>
+    <section class="lembar" id="lembar" role="region" aria-labelledby="lembar-judul">
+      <h2 id="lembar-judul" tabindex="-1"></h2>
+      <div id="lembar-isi"></div>
+      <div class="baris-tombol" id="lembar-tombol"></div>
+    </section>
+  </div>
+
+  <dialog id="d-cara" aria-labelledby="cara-judul">
+    <div class="isi-dialog">
+      <h2 id="cara-judul" tabindex="-1">Cara main</h2>
+      <p>Satu lawan satu di gang, kamu di kiri. Satu gim sampai 11 poin dan harus unggul 2 poin. Kalau skor 14-14, poin berikutnya menentukan (batas 15). Pemenang reli melakukan servis berikutnya.</p>
+      <h3>Kendali</h3>
+      <ul>
+        <li>Gerak: <kbd>←</kbd> <kbd>→</kbd> atau <kbd>A</kbd> <kbd>D</kbd>.</li>
+        <li>Pukul: <kbd>Spasi</kbd>, <kbd>J</kbd>, atau <kbd>K</kbd>.</li>
+        <li>Layar sentuh dan tetikus: tahan tombol kiri-kanan untuk gerak, tekan Pukul untuk memukul. Dengan dua jari, gerak dan Pukul bisa ditekan bersamaan.</li>
+        <li>Sisi kiri tombol Pukul (bertulisan lob) selalu memukul lob, sisi kanannya (drop) selalu drop. Jadi pukulan bisa dipilih tanpa menahan arah, termasuk dengan tetikus.</li>
+      </ul>
+      <h3>Jenis pukulan: arah yang ditahan saat menekan Pukul</h3>
+      <dl class="tabel-pukulan">
+        <dt>Tahan ←</dt><dd><b>Lob</b>: melambung tinggi ke garis belakang lawan. Memberi waktu untuk kembali ke tengah.</dd>
+        <dt>Tahan →</dt><dd><b>Drop</b>: tipis melewati net lalu jatuh dekat net.</dd>
+        <dt>Tanpa arah</dt><dd>Kok di atas kepala: <b>smes</b> menukik keras, kamu melompat bila perlu. Kok lebih rendah: <b>drive</b> datar dan cepat.</dd>
+      </dl>
+      <h3>Ketepatan waktu</h3>
+      <p>Lingkaran kapur muncul di sekitar kok saat kok masuk jangkauan raketmu. Tekan Pukul begitu lingkaran itu muncul (atau sesaat sebelumnya). Makin awal kok kena, makin bagus: lob lebih dalam, drop lebih tipis, smes lebih keras. Menekan terlalu cepat membuat raket mengayun kosong; terlambat membuat pukulan lemah dan mudah melenceng. Label di atas kepalamu menyebut hasilnya: Pas, Lumayan, Telat, Kejauhan (kok terlalu jauh dari badan), atau Meleset.</p>
+      <h3>Angin</h3>
+      <p>Lihat sarung di jemuran dan tulisan angin di bilah atas. Angin searah pukulanmu membuat lob melambung jauh dan bisa keluar; angin dari arah lawan membuat lob jatuh pendek dan mudah dismes, dan drop bisa tertahan lalu nyangkut di net. Angin berganti tiap tiga reli.</p>
+      <h3>Poin</h3>
+      <ul>
+        <li>Kok jatuh di dalam garis lapangan lawan: poinmu. Garis kapur di ujung lapangan masih dihitung masuk.</li>
+        <li>Pukulan yang keluar garis atau nyangkut di net: poin untuk lawannya. Kok yang akan keluar boleh dibiarkan.</li>
+        <li>Servis bawah dari tengah lapangan: tekan Pukul. Tahan ← untuk servis panjang, tanpa arah untuk servis pendek.</li>
+      </ul>
+      <p class="redup">Lawan berikutnya terbuka setelah kamu menang. Rekor tersimpan di peramban ini saja.</p>
+      <form method="dialog"><button class="tombol utama" type="submit" value="tutup">Kembali ke lapangan</button></form>
+    </div>
+  </dialog>
+
+  <dialog id="d-lawan" aria-labelledby="lawan-judul">
+    <div class="isi-dialog">
+      <h2 id="lawan-judul" tabindex="-1">Pilih lawan</h2>
+      <p class="redup">Memilih lawan memulai gim baru dari 0-0.</p>
+      <ul class="daftar-lawan" id="daftar-lawan"></ul>
+      <form method="dialog"><button class="tombol" type="submit" value="tutup">Tutup</button></form>
+    </div>
+  </dialog>
+</div>
+
+<script>
+'use strict';
+(() => {
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+
+/* ===== Acak berbenih: urutan masukan yang sama selalu memberi pertandingan yang sama ===== */
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+let acak = mulberry32(7);
+function normal() { let u = 0; while (u === 0) u = acak(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * acak()); }
+
+/* ===== Dunia (meter, detik). Net di x = 0, kamu di sisi kiri (x negatif). ===== */
+const L = 5.5;              // setengah panjang lapangan gang
+const NET_H = 1.55;         // tinggi tali atas net rafia
+const NET_BAWAH = 0.78;     // tepi bawah jaring
+const G = 10;               // gravitasi efektif
+const K = 0.22;             // hambatan udara kuadrat (1/m): kok melambat cepat, jatuh hampir tegak pada ~6,7 m/s
+const DT = 1 / 120;         // langkah fisika tetap
+const JANGKAU = 2.35;       // tinggi kontak tertinggi sambil berdiri
+const JANGKAU_LOMPAT = 2.85;// dengan lompat (hanya pukulan tanpa arah)
+const BATAS_SMES = 1.95;    // tanpa arah di atas tinggi ini menjadi smes, di bawahnya drive
+const DEPAN_MIN = -0.45, DEPAN_MAX = 1.0, DEPAN_IDEAL = 0.4; // jangkauan mendatar raket diukur ke arah net
+const PRA = 0.12;           // raket masih bisa mengenai kok sampai 0,12 s sesudah tombol ditekan
+const AYUN = 0.32;          // lama satu ayunan; tombol tidak bereaksi sebelum ayunan selesai
+const POS_SERVIS = 2.3, POS_TERIMA = 3.0;
+const TARGET = 11, BATAS = 15;
+
+const PEMAIN = { laju: 4.1, percepatan: 26, kompensasi: 0.7, margin: 0.55, smesLaju: [30, 46], driveLaju: [20, 27] };
+
+/* Tiga tetangga. Angka di sini dikalibrasi dengan bot uji (lihat docs/games/bulu-tangkis-gang.md). */
+const LAWAN = [
+  {
+    id: 'pak-rt', nama: 'Pak RT', julukan: 'ketua RT',
+    kenalan: 'Main sabar dari belakang, suka lob tinggi, jarang smes. Langkahnya pelan.',
+    laju: 2.9, percepatan: 17, reaksi: 0.42, galatRamal: 0.55, tauRamal: 0.5, waktu: [-0.04, 0.11], nilaiKeluar: 0.45,
+    kompensasi: 0.3, bobot: { smes: 0.12, drop: 0.28, lob: 0.55, drive: 0.1 }, smesLaju: [25, 32], driveLaju: [18, 23],
+    pangkalan: 3.1, pulih: 0.7, margin: 0.8, angin: [0.05, 0.45], servisPanjang: 0.6, baca: 0,
+    baju: { kaos: '#EEEBE3', bawah: 'sarung', sarung: '#4F7656', kotak: '#33533B', kulit: '#B57D57', kepala: 'peci' }
+  },
+  {
+    id: 'dika', nama: 'Dika', julukan: 'anak karang taruna',
+    kenalan: 'Gesit dan senang smes. Kalau terburu-buru, pukulannya sering keluar.',
+    laju: 3.8, percepatan: 25, reaksi: 0.3, galatRamal: 0.4, tauRamal: 0.32, waktu: [0.02, 0.085], nilaiKeluar: 0.3,
+    kompensasi: 0.45, bobot: { smes: 0.6, drop: 0.2, lob: 0.3, drive: 0.3 }, smesLaju: [30, 44], sasaranSmes: [1.6, 5.15], driveLaju: [21, 28],
+    pangkalan: 2.8, pulih: 0.9, margin: 0.35, angin: [0.15, 0.7], servisPanjang: 0.3, baca: 0.4,
+    baju: { kaos: '#2F8C82', celana: '#272B3A', kulit: '#A8714C', kepala: 'jabrik', ikat: '#D3463A' }
+  },
+  {
+    id: 'bu-wati', nama: 'Bu Wati', julukan: 'juara lomba Agustusan',
+    kenalan: 'Drop tipisnya licin dan ia pandai membaca angin.',
+    laju: 3.5, percepatan: 26, reaksi: 0.3, galatRamal: 0.32, tauRamal: 0.25, waktu: [0.02, 0.07], nilaiKeluar: 0.14,
+    kompensasi: 0.85, bobot: { smes: 0.4, drop: 0.55, lob: 0.35, drive: 0.2 }, smesLaju: [30, 42], driveLaju: [20, 27],
+    pangkalan: 2.9, pulih: 0.85, margin: 0.6, angin: [0.3, 0.85], servisPanjang: 0.4, baca: 1,
+    baju: { kaos: '#3E5F93', celana: '#262A3A', strip: '#E9E4D6', kulit: '#C38A60', kepala: 'kerudung', kerudung: '#8E3A50' }
+  }
+];
+const BAJU_KAMU = { kaos: '#E8A23A', celana: '#2C3552', kulit: '#C98F64', kepala: 'pendek' };
+const NAMA_PUKULAN = { lob: 'Lob', drop: 'Drop', smes: 'Smes', drive: 'Drive', 'servis-panjang': 'Servis panjang', 'servis-pendek': 'Servis pendek' };
+
+/* ===== Fisika kok ===== */
+// Hambatan memakai kecepatan relatif terhadap udara, jadi angin menggeser kok paling terasa saat kok sudah lambat
+// dan jatuh tegak. Rumus langkah ini dipakai juga oleh pemecah pukulan dan ramalan AI supaya hasilnya sama persis.
+function terbangkan(x, y, vx, vy, w, batasT = 4) {
+  let t = 0, netY = null, puncak = y;
+  while (t < batasT) {
+    const px = x, py = y;
+    const rx = vx - w, sp = Math.hypot(rx, vy);
+    vx -= K * sp * rx * DT;
+    vy -= (G + K * sp * vy) * DT;
+    x += vx * DT; y += vy * DT; t += DT;
+    if (netY === null && (px < 0) !== (x < 0)) netY = py + (y - py) * (0 - px) / (x - px);
+    if (y > puncak) puncak = y;
+    if (y <= 0) { const f = py / (py - y); x = px + (x - px) * f; break; }
+  }
+  return { x, t, netY, puncak };
+}
+function cariLaju(x0, y0, th, dir, tx, w, lo = 0.5, hi = 75) {
+  for (let n = 0; n < 24; n++) {
+    const m = (lo + hi) / 2;
+    const r = terbangkan(x0, y0, dir * m * Math.cos(th), m * Math.sin(th), w);
+    if ((r.x - tx) * dir < 0) lo = m; else hi = m;
+  }
+  return (lo + hi) / 2;
+}
+// Pada laju tetap, sudut yang lebih tinggi (cabang datar) menjatuhkan kok lebih jauh.
+function cariSudut(x0, y0, v, dir, tx, w, lo = -1.1, hi = 0.35) {
+  for (let n = 0; n < 24; n++) {
+    const m = (lo + hi) / 2;
+    const r = terbangkan(x0, y0, dir * v * Math.cos(m), v * Math.sin(m), w);
+    if ((r.x - tx) * dir < 0) lo = m; else hi = m;
+  }
+  return (lo + hi) / 2;
+}
+// Lintasan yang jatuh di tx sambil melewati net setinggi NET_H + lega (untuk drop dan servis pendek).
+function cariTipis(x0, y0, dir, tx, lega, w) {
+  let lo = -0.5, hi = 1.3, th = 0.3, v = 8;
+  for (let n = 0; n < 15; n++) {
+    th = (lo + hi) / 2;
+    v = cariLaju(x0, y0, th, dir, tx, w, 0.3, 45);
+    const r = terbangkan(x0, y0, dir * v * Math.cos(th), v * Math.sin(th), w);
+    if ((r.netY === null ? -1 : r.netY) < NET_H + lega) lo = th; else hi = th;
+  }
+  return { th, v };
+}
+
+/* ===== Keadaan pertandingan ===== */
+let laga = null;
+function buatPemain(sisi) {
+  return {
+    sisi, hadap: -sisi, x: sisi * POS_TERIMA, vx: 0, ayun: null, lompat: 0, tLompat: -1,
+    masuk: { biasa: null, lompat: null }, jarakLari: 0, label: null, tunduk: 0
+  };
+}
+function kokBaru() {
+  return {
+    x: 0, y: 0, vx: 0, vy: 0, terbang: false, pemukul: -1, jenis: null, tPukul: -1, mutu: 0, jejak: [],
+    nyangkut: 0, mendarat: false, dipegang: -1, sudut: 0, posLawan: 0, sasaran: 0, tDarat: 0
+  };
+}
+function statBaru() {
+  return {
+    reli: 0, reliTerpanjang: 0, pukulan: 0, pas: 0, meleset: 0, smesMasuk: 0,
+    jenis: { lob: 0, drop: 0, smes: 0, drive: 0 }, hilang: {}, dapat: {}, panjang: []
+  };
+}
+function buatOtak(cfg, pemain) {
+  return {
+    cfg, pemain, idPukulan: -2, reaksi: 0, galat0: 0, tSejak: 0, biarkan: null, ditekan: false, lead: 0,
+    tRencana: 0, mauSmes: null, sasaranX: cfg.pangkalan * (pemain === 0 ? -1 : 1), jenis: null, yKontak: 2, xKontak: 0,
+    tServis: 0, sasaranLama: null
+  };
+}
+
+function siapkanLaga(iLawan, benih, fase = 'servis') {
+  acak = mulberry32(benih == null ? (Date.now() & 0x7fffffff) : benih);
+  const lw = LAWAN[iLawan];
+  laga = {
+    iLawan, lawan: lw, skor: [0, 0], servis: 0, fase, waktu: 0, timer: 0, reli: 0, pukulanReli: 0,
+    angin: { dasar: 0, sekarang: 0, ganti: 3 }, pemain: [buatPemain(-1), buatPemain(1)], kok: kokBaru(),
+    otak: [null, buatOtak(lw, 1)], bot: null, saran: null, stat: statBaru(), pengumuman: null,
+    seruan: null, tanda: null, lobPendek: false, debu: [], selesai: null, meleset: [false, false], coba: [false, false], tumbukan: [], bimbing: false
+  };
+  const [lo, hi] = lw.angin;
+  aturAnginBaru(lo + (hi - lo) * 0.35 * acak());
+  if (fase === 'servis') mulaiServis();
+  else { laga.pemain[0].x = -POS_SERVIS; laga.pemain[1].x = POS_TERIMA; laga.kok.dipegang = 0; }
+  return laga;
+}
+
+function aturAnginBaru(kuat) {
+  const arah = acak() < 0.5 ? -1 : 1;
+  laga.angin.dasar = kuat < 0.08 ? 0 : arah * kuat;
+  laga.angin.ganti = laga.reli + 3;
+}
+function anginSekarang(t) {
+  const d = laga.angin.dasar;
+  return d * (1 + 0.12 * Math.sin(t * 1.1) + 0.07 * Math.sin(t * 2.9 + 1.3));
+}
+function labelAngin(w) {
+  const a = Math.abs(w);
+  if (a < 0.08) return 'Tenang';
+  if (a < 0.35) return 'Pelan';
+  if (a < 0.6) return 'Sedang';
+  return 'Kencang';
+}
+
+function mulaiServis() {
+  const lg = laga;
+  lg.fase = 'servis';
+  const s = lg.servis;
+  for (const p of lg.pemain) { p.ayun = null; p.vx = 0; p.lompat = 0; p.tLompat = -1; p.masuk = { biasa: null, lompat: null }; }
+  lg.pemain[s].x = lg.pemain[s].sisi * POS_SERVIS;
+  lg.pemain[1 - s].x = lg.pemain[1 - s].sisi * POS_TERIMA;
+  Object.assign(lg.kok, kokBaru(), { dipegang: s });
+  lg.pukulanReli = 0;
+  lg.meleset = [false, false];
+  lg.coba = [false, false];
+  lg.lobPendek = false;
+  lg.tanda = null;
+  for (const o of [lg.otak[1], lg.bot]) if (o) { o.tServis = 0.9 + acak() * 0.6; o.idPukulan = -2; }
+}
+
+function servis(i, panjang) {
+  const lg = laga, p = lg.pemain[i], k = lg.kok;
+  k.dipegang = -1;
+  k.x = p.x + p.hadap * 0.32;
+  k.y = 0.82;
+  p.ayun = { t: 0.1, arah: panjang ? -1 : 0, kena: true, atas: false };
+  pukulkan(i, panjang ? 'servis-panjang' : 'servis-pendek', 0.9 + acak() * 0.08);
+  lg.fase = 'reli';
+}
+
+function cfgPemukul(i) {
+  if (i === 1) return laga.lawan;
+  return laga.bot ? Object.assign({}, PEMAIN, laga.bot.cfg, { kompensasi: laga.bot.cfg.kompensasi }) : PEMAIN;
+}
+
+function sasaranJauh(ux, lo, hi) {
+  const a = Math.abs(ux - lo), b = Math.abs(ux - hi);
+  const dasar = a > b ? lo + 0.35 : hi - 0.35;
+  return clamp(dasar + normal() * 0.35, lo, hi);
+}
+
+/* Mengubah pilihan pukulan dan mutunya menjadi kecepatan awal kok. Pemukul memperhitungkan sebagian angin
+   (kompensasi), lalu galat sudut dan laju ditambahkan sesuai mutu ketepatan waktu. */
+function pukulkan(i, jenis, q) {
+  const lg = laga, p = lg.pemain[i], lw = lg.pemain[1 - i], k = lg.kok;
+  const dir = p.hadap, cfg = cfgPemukul(i);
+  const wEst = anginSekarang(lg.waktu) * cfg.kompensasi;
+  const ux = Math.abs(lw.x);
+  const x0 = k.x, y0 = Math.max(0.2, k.y);
+  let th, v, u;
+  if (jenis === 'lob' || jenis === 'servis-panjang') {
+    th = (jenis === 'servis-panjang' ? 58 : y0 >= 1.9 ? 46 : 60) * Math.PI / 180;
+    u = L - (jenis === 'servis-panjang' ? Math.max(0.7, cfg.margin) : cfg.margin) - (1 - q) * 1.9 + normal() * 0.12;
+    v = cariLaju(x0, y0, th, dir, dir * u, wEst);
+  } else if (jenis === 'drop' || jenis === 'servis-pendek') {
+    u = jenis === 'servis-pendek' ? 1.75 + normal() * 0.1 : 0.85 + Math.abs(normal()) * 0.25 + (1 - q) * 0.45;
+    const lega = (jenis === 'servis-pendek' ? 0.2 : 0.15) + (1 - q) * 0.4;
+    ({ th, v } = cariTipis(x0, y0, dir, dir * u, lega, wEst));
+  } else {
+    const [lo, hi] = jenis === 'smes' ? cfg.smesLaju : cfg.driveLaju;
+    v = lerp(lo, hi, q);
+    u = jenis === 'smes' ? sasaranJauh(ux, ...(cfg.sasaranSmes || [1.8, 4.6])) : sasaranJauh(ux, 3.0, L - 0.5);
+    th = cariSudut(x0, y0, v, dir, dir * u, wEst);
+    const r = terbangkan(x0, y0, dir * v * Math.cos(th), v * Math.sin(th), wEst);
+    // Dari kontak yang rendah atau jauh, pukulan keras tidak bisa menukik tanpa menyangkut: kok diangkat tipis.
+    if (r.netY === null || r.netY < NET_H + 0.08) ({ th, v } = cariTipis(x0, y0, dir, dir * u, 0.12, wEst));
+  }
+  const sTh = 0.012 + (1 - q) * 0.085, sV = 0.02 + (1 - q) * 0.1;
+  th += normal() * sTh;
+  v *= 1 + normal() * sV;
+  k.vx = dir * v * Math.cos(th);
+  k.vy = v * Math.sin(th);
+  // Smes lawan yang membalas lobmu berarti lob itu jatuh cukup pendek untuk diserang (dipakai di sebab kalah).
+  if (i === 1) lg.lobPendek = jenis === 'smes' && (k.jenis === 'lob' || k.jenis === 'servis-panjang') && k.pemukul === 0;
+  k.terbang = true; k.mendarat = false; k.nyangkut = 0;
+  k.pemukul = i; k.jenis = jenis; k.mutu = q; k.tPukul = lg.waktu; k.posLawan = ux; k.sasaran = u;
+  k.jejak.length = 0;
+  lg.pukulanReli++;
+  lg.meleset[1 - i] = false;
+  lg.coba = [false, false];
+  if (i === 0) {
+    const st = lg.stat;
+    st.pukulan++;
+    if (q >= 0.85) st.pas++;
+    const j = jenis.startsWith('servis') ? null : jenis;
+    if (j) st.jenis[j]++;
+  }
+}
+
+// Mutu pukulan: qt dari seberapa lama kok sudah di dalam jangkauan saat kena (makin awal makin baik, seperti
+// nasihat "pukul selagi kok tinggi"), qp dari letaknya terhadap badan (di samping sampai depan badan paling enak).
+function mutu(tMasuk, depan) {
+  const qt = tMasuk <= 0.08 ? 1 : Math.max(0.45, 1 - (tMasuk - 0.08) * 1.8);
+  const lewat = depan < -0.05 ? -0.05 - depan : depan > 0.85 ? depan - 0.85 : 0;
+  const qp = Math.max(0.72, 1 - lewat * 0.7);
+  return { q: qt * qp, qt, qp };
+}
+function labelMutu(m) {
+  if (m.qt >= 0.9 && m.qp < 0.86) return 'Kejauhan';
+  if (m.q >= 0.85) return 'Pas';
+  if (m.q >= 0.62) return 'Lumayan';
+  return 'Telat';
+}
+
+function zonaKok(i, atas) {
+  const lg = laga, p = lg.pemain[i], k = lg.kok;
+  if (!k.terbang || k.pemukul === i) return false;
+  if (k.x * p.sisi < -0.05) return false;
+  const depan = (k.x - p.x) * p.hadap;
+  return depan >= DEPAN_MIN && depan <= DEPAN_MAX && k.y >= 0.06 && k.y <= atas;
+}
+
+function tekanPukul(i, arah) {
+  const lg = laga;
+  if (!lg) return false;
+  const p = lg.pemain[i], k = lg.kok;
+  if (lg.fase === 'servis' && lg.servis === i && k.dipegang === i) { servis(i, arah < 0); return true; }
+  if (lg.fase !== 'reli') return false;
+  if (p.ayun && p.ayun.t < AYUN) return false;
+  p.ayun = { t: 0, arah, kena: false, atas: k.y > 1.45 };
+  if (k.terbang && k.pemukul !== i) lg.coba[i] = true;
+  // Lompat hanya untuk pukulan tanpa arah saat kok tinggi di dekatmu: itu ancang-ancang smes.
+  if (arah === 0 && k.terbang && k.pemukul !== i && k.y > JANGKAU - 0.15 && Math.abs(k.x - p.x) < 1.7) p.tLompat = 0;
+  return true;
+}
+
+function kontak(i) {
+  const lg = laga, p = lg.pemain[i], k = lg.kok, a = p.ayun;
+  const masuk = a.arah === 0 ? p.masuk.lompat : p.masuk.biasa;
+  const tIn = Math.max(0, lg.waktu - (masuk == null ? lg.waktu : masuk));
+  const m = mutu(tIn, (k.x - p.x) * p.hadap);
+  const jenis = a.arah < 0 ? 'lob' : a.arah > 0 ? 'drop' : k.y >= BATAS_SMES ? 'smes' : 'drive';
+  a.kena = true;
+  a.atas = k.y > 1.45;
+  a.t = Math.max(a.t, 0.1);
+  if (jenis === 'smes' && k.y > JANGKAU - 0.1 && p.tLompat < 0) p.tLompat = 0.1;
+  // Kok yang datang deras (smes, drive) hanya bisa dibalas seadanya, walau waktunya tepat.
+  const vMasuk = Math.hypot(k.vx, k.vy);
+  const qv = clamp(1 - (vMasuk - 14) / 50, 0.72, 1);
+  lg.tumbukan.push({ x: k.x, y: k.y, t: 0, kuat: m.q });
+  if (k.y < 0.45) p.tunduk = 0.22;
+  pukulkan(i, jenis, m.q * qv);
+  p.label = { teks: NAMA_PUKULAN[jenis] + ', ' + labelMutu(m), t: 0 };
+  k.mutuLabel = labelMutu(m);
+}
+
+function prosesAyun(i, dt) {
+  const lg = laga, p = lg.pemain[i];
+  if (p.tLompat >= 0) {
+    p.tLompat += dt;
+    p.lompat = 0.45 * Math.sin(Math.PI * Math.min(1, p.tLompat / 0.46));
+    if (p.tLompat >= 0.46) { p.tLompat = -1; p.lompat = 0; }
+  }
+  if (p.label) { p.label.t += dt; if (p.label.t > 1.1) p.label = null; }
+  const a = p.ayun;
+  if (!a) return;
+  if (!a.kena && a.t <= PRA && lg.fase === 'reli' && zonaKok(i, a.arah === 0 ? JANGKAU_LOMPAT : JANGKAU)) kontak(i);
+  a.t += dt;
+  if (a.t >= AYUN) {
+    if (!a.kena && lg.kok.terbang && lg.kok.pemukul !== i) {
+      lg.meleset[i] = true;
+      if (i === 0) lg.stat.meleset++;
+      if (i === 0) p.label = { teks: 'Meleset', t: 0 };
+    }
+    p.ayun = null;
+  }
+}
+
+function lacakZona() {
+  const lg = laga;
+  for (let i = 0; i < 2; i++) {
+    const p = lg.pemain[i];
+    const inB = zonaKok(i, JANGKAU), inL = zonaKok(i, JANGKAU_LOMPAT);
+    if (inB) { if (p.masuk.biasa === null) p.masuk.biasa = lg.waktu; } else p.masuk.biasa = null;
+    if (inL) { if (p.masuk.lompat === null) p.masuk.lompat = lg.waktu; } else p.masuk.lompat = null;
+  }
+}
+
+function gerak(p, vT, acc, dt) {
+  // Sesudah mencungkil kok yang sudah rendah badan masih tertunduk sebentar: laju dibatasi 55% selama 0,22 s.
+  if (p.tunduk > 0) { p.tunduk -= dt; vT *= 0.55; }
+  const rem = vT === 0 || Math.sign(vT) !== Math.sign(p.vx) || Math.abs(vT) < Math.abs(p.vx);
+  const maks = acc * (rem ? 1.35 : 1) * dt;
+  p.vx += clamp(vT - p.vx, -maks, maks);
+  p.x += p.vx * dt;
+  const a = p.sisi < 0 ? -(L + 0.75) : 0.3, b = p.sisi < 0 ? -0.3 : L + 0.75;
+  if (p.x < a) { p.x = a; p.vx = Math.max(0, p.vx); }
+  if (p.x > b) { p.x = b; p.vx = Math.min(0, p.vx); }
+  p.jarakLari += Math.abs(p.vx) * dt;
+}
+function gerakKe(p, tx, vmax, acc, dt) {
+  const dx = tx - p.x;
+  gerak(p, Math.abs(dx) < 0.03 ? 0 : clamp(dx * 7, -vmax, vmax), acc, dt);
+}
+
+/* ===== Kok ===== */
+function langkahKok(dt) {
+  const lg = laga, k = lg.kok;
+  if (k.dipegang >= 0) {
+    const p = lg.pemain[k.dipegang];
+    k.x = p.x + p.hadap * 0.3; k.y = 0.95; k.vx = 0; k.vy = -1;
+    return;
+  }
+  if (k.nyangkut > 0) {
+    k.nyangkut += dt;
+    k.y = Math.max(NET_BAWAH + 0.06, k.y - dt * 0.5);
+    return;
+  }
+  if (!k.terbang) return;
+  const px = k.x, py = k.y;
+  const w = lg.angin.sekarang;
+  const rx = k.vx - w, sp = Math.hypot(rx, k.vy);
+  k.vx -= K * sp * rx * dt;
+  k.vy -= (G + K * sp * k.vy) * dt;
+  k.x += k.vx * dt; k.y += k.vy * dt;
+  k.jejak.push(k.x, k.y);
+  if (k.jejak.length > 24) k.jejak.splice(0, 2);
+  if ((px < 0) !== (k.x < 0)) {
+    const yn = py + (k.y - py) * (0 - px) / (k.x - px);
+    if (yn < NET_H) {
+      k.x = -Math.sign(k.vx) * 0.05; k.y = Math.max(NET_BAWAH + 0.06, yn); k.vx = 0; k.vy = 0;
+      k.terbang = false; k.nyangkut = 1e-4;
+      poin(1 - k.pemukul, yn < NET_BAWAH ? 'bawah' : 'net');
+      return;
+    }
+  }
+  if (k.y <= 0) {
+    const f = py / (py - k.y);
+    k.x = px + (k.x - px) * f; k.y = 0;
+    k.terbang = false; k.mendarat = true; k.tDarat = lg.waktu;
+    const sisiDarat = k.x < 0 ? 0 : 1;
+    const dalam = Math.abs(k.x) <= L + 0.02;
+    lg.debu.push({ x: k.x, t: 0 });
+    lg.tanda = { x: k.x, dalam };
+    if (sisiDarat === k.pemukul) poin(1 - k.pemukul, 'pendek');
+    else if (dalam) poin(k.pemukul, 'masuk');
+    else poin(sisiDarat, 'keluar');
+  }
+}
+
+/* ===== Poin, statistik, dan seruan ===== */
+const SERUAN = { masuk: 'Masuk', keluar: 'Keluar', net: 'Nyangkut di net', bawah: 'Lewat bawah net', pendek: 'Tidak sampai net' };
+
+function kategoriHilang(sebab) {
+  const lg = laga, k = lg.kok;
+  if (sebab === 'masuk') {
+    if (lg.meleset[0]) return 'meleset';
+    if (!lg.coba[0] && Math.abs(k.x) > L - 0.6 && Math.abs(k.x - lg.pemain[0].x - DEPAN_IDEAL) < 1.0) return 'dibiarkan';
+    const j = k.jenis;
+    if (j === 'drop') return k.posLawan > 3.0 ? 'drop-belakang' : 'drop';
+    if (j === 'smes') return lg.lobPendek ? 'smes-lob-pendek' : 'smes';
+    if (j === 'lob') return k.posLawan < 2.4 ? 'lob-depan' : 'lob';
+    if (j === 'drive') return 'drive';
+    return 'servis';
+  }
+  if (sebab === 'keluar') {
+    const searah = lg.angin.dasar > 0.2;
+    return (k.jenis === 'lob' || k.jenis === 'servis-panjang') && searah ? 'keluar-angin' : 'keluar';
+  }
+  if (k.jenis === 'drop' || k.jenis === 'servis-pendek') return lg.angin.dasar < -0.2 ? 'net-drop-angin' : 'net-drop';
+  return 'net';
+}
+
+function poin(pemenang, sebab) {
+  const lg = laga, st = lg.stat, k = lg.kok;
+  lg.skor[pemenang]++;
+  lg.servis = pemenang;
+  lg.reli++;
+  st.reli++;
+  st.reliTerpanjang = Math.max(st.reliTerpanjang, lg.pukulanReli);
+  st.panjang.push(lg.pukulanReli);
+  let sub = '';
+  const nm = lg.lawan.nama;
+  if (pemenang === 1) {
+    const kat = kategoriHilang(sebab);
+    st.hilang[kat] = (st.hilang[kat] || 0) + 1;
+    sub = ({
+      'keluar-angin': 'Lobmu terbawa angin. ',
+      'drop-belakang': 'Drop jatuh dekat net saat kamu di belakang. ',
+      'smes-lob-pendek': 'Lobmu pendek, lalu dismes. ',
+      'net-drop-angin': 'Dropmu tertahan angin. ',
+      meleset: 'Raketmu mengayun kosong. ',
+      dibiarkan: 'Kok yang kamu biarkan ternyata masuk. '
+    })[kat] || '';
+  } else {
+    const kat = sebab === 'masuk' ? (k.jenis || 'servis') : 'lawan-' + sebab;
+    st.dapat[kat] = (st.dapat[kat] || 0) + 1;
+    if (sebab === 'masuk' && k.jenis === 'smes') st.smesMasuk++;
+  }
+  sub += pemenang === 0 ? 'Poin untukmu.' : 'Poin untuk ' + nm + '.';
+  lg.seruan = { judul: SERUAN[sebab], sub, t: 0 };
+  lg.fase = 'poin';
+  lg.timer = 1.75;
+  umumkan(`${SERUAN[sebab]}. ${sub} Kamu ${lg.skor[0]}, ${nm} ${lg.skor[1]}.`);
+}
+
+function gimSelesai() {
+  const [a, b] = laga.skor;
+  return ((a >= TARGET || b >= TARGET) && Math.abs(a - b) >= 2) || a === BATAS || b === BATAS;
+}
+
+function lanjutSetelahPoin() {
+  const lg = laga;
+  lg.seruan = null;
+  if (gimSelesai()) { akhiriLaga(); return; }
+  if (lg.reli >= lg.angin.ganti) {
+    const [lo, hi] = lg.lawan.angin;
+    aturAnginBaru(lo + (hi - lo) * acak());
+    lg.pengumuman = { teks: 'Angin berganti: ' + kalimatAngin(lg.angin.dasar) + '.' + akibatAngin(lg.angin.dasar), t: 0, lama: 3.4 };
+  }
+  mulaiServis();
+}
+function kalimatAngin(w) {
+  const k = labelAngin(w).toLowerCase();
+  if (k === 'tenang') return 'tenang';
+  return k + (w > 0 ? ' ke arah lawan' : ' ke arahmu');
+}
+// Angin sedang atau kencang mengubah pukulan yang aman; pengumumannya menyebut akibatnya.
+function akibatAngin(w) {
+  if (w >= 0.35) return ' Lob bisa terbawa keluar.';
+  if (w <= -0.35) return ' Lob jatuh pendek, drop mudah tertahan.';
+  return '';
+}
+
+/* ===== AI lawan (dan bot uji untuk sisi kiri) ===== */
+function ramal(k, w, batasT = 3.6) {
+  let x = k.x, y = k.y, vx = k.vx, vy = k.vy, t = 0;
+  const titik = [];
+  let net = false;
+  while (t < batasT) {
+    const px = x, py = y;
+    const rx = vx - w, sp = Math.hypot(rx, vy);
+    vx -= K * sp * rx * DT; vy -= (G + K * sp * vy) * DT;
+    x += vx * DT; y += vy * DT; t += DT;
+    if ((px < 0) !== (x < 0)) {
+      const yn = py + (y - py) * (0 - px) / (x - px);
+      if (yn < NET_H) { net = true; break; }
+    }
+    if (y <= 0) { const f = py / (py - y); x = px + (x - px) * f; y = 0; break; }
+    titik.push({ t, x, y, vx, vy });
+  }
+  return { titik, net, darat: { x, t } };
+}
+function waktuTempuh(d, v, a) {
+  if (d <= 0) return 0;
+  if (d < (v * v) / a) return 2 * Math.sqrt(d / a);
+  return d / v + v / a;
+}
+
+function rencanakan(i, o) {
+  const lg = laga, p = lg.pemain[i], cfg = o.cfg;
+  const jalur = ramal(lg.kok, lg.angin.sekarang);
+  if (o.biarkan === null) {
+    if (jalur.net) o.biarkan = true;
+    else {
+      const dx = jalur.darat.x;
+      const est = dx + normal() * cfg.nilaiKeluar;
+      o.biarkan = dx * p.sisi > 0 && Math.abs(est) > L + 0.08;
+    }
+  }
+  if (o.biarkan) { o.sasaranX = clamp(p.x, p.sisi < 0 ? -(L + 0.6) : 0.4, p.sisi < 0 ? -0.4 : L + 0.6); return; }
+  if (o.mauSmes === null) o.mauSmes = acak() < cfg.bobot.smes;
+  const atas = o.mauSmes ? JANGKAU_LOMPAT - 0.12 : JANGKAU - 0.1;
+  let pilih = null, akhir = null;
+  for (let n = 0; n < jalur.titik.length; n += 2) {
+    const s = jalur.titik[n];
+    if (s.x * p.sisi < 0.2) continue;
+    if (s.y < 0.15) break;
+    if (s.y > atas) continue;
+    const berdiri = clamp(s.x - p.hadap * DEPAN_IDEAL, p.sisi < 0 ? -(L + 0.75) : 0.35, p.sisi < 0 ? -0.35 : L + 0.75);
+    const butuh = Math.max(0, o.reaksi) + waktuTempuh(Math.abs(berdiri - p.x), cfg.laju, cfg.percepatan);
+    akhir = { s, berdiri };
+    if (butuh <= s.t - 0.03) { pilih = akhir; break; }
+  }
+  pilih = pilih || akhir;
+  if (!pilih) { o.sasaranX = p.x; return; }
+  o.sasaranX = pilih.berdiri;
+  if (o.lead === null) {
+    // Kok yang tiba deras (smes, drive) lebih sulit ditepati waktunya: sebaran ketepatan melebar dan cenderung telat.
+    const deras = clamp((Math.hypot(pilih.s.vx, pilih.s.vy) - 10) / 10, 0, 1.6);
+    o.lead = cfg.waktu[0] - 0.03 * deras + normal() * cfg.waktu[1] * (1 + deras);
+  }
+  o.yKontak = pilih.s.y;
+  o.xKontak = pilih.s.x;
+  if (!o.ditekan) o.jenis = pilihJenis(i, o, o.yKontak, o.xKontak);
+}
+
+function pilihJenis(i, o, yK, xK) {
+  const lg = laga, p = lg.pemain[i], cfg = o.cfg, b = cfg.bobot;
+  const posLw = Math.abs(lg.pemain[1 - i].x);
+  // Dari dekat garis belakang smes terlalu lambat dan landai, jadi lawan memilih pukulan lain: lob yang dalam aman.
+  if (o.mauSmes && yK >= BATAS_SMES + 0.05 && Math.abs(xK) < 4.4) return 'smes';
+  let wDrop = b.drop * (posLw > 3.2 ? 2 : 0.6);
+  let wLob = b.lob * (posLw < 2.3 ? 2.2 : 1);
+  let wDrive = yK > 0.7 && yK < 2.3 ? b.drive : 0;
+  // Lawan yang pandai membaca angin menghindari lob saat angin searah pukulannya.
+  const searah = lg.angin.dasar * p.hadap;
+  if (searah > 0.3) wLob *= 1 - 0.75 * (cfg.baca || 0);
+  if (searah < -0.3) wDrop *= 1 - 0.5 * (cfg.baca || 0);
+  const tot = wDrop + wLob + wDrive;
+  let r = acak() * tot;
+  if ((r -= wLob) < 0) return 'lob';
+  if ((r -= wDrop) < 0) return 'drop';
+  return 'drive';
+}
+const ARAH_JENIS = { lob: -1, drop: 1, smes: 0, drive: 0 };
+
+function waktuKeZona(i, atas, batasT) {
+  const lg = laga, p = lg.pemain[i], k = lg.kok, w = lg.angin.sekarang;
+  let x = k.x, y = k.y, vx = k.vx, vy = k.vy, t = 0;
+  while (t < batasT) {
+    const rx = vx - w, sp = Math.hypot(rx, vy);
+    vx -= K * sp * rx * DT; vy -= (G + K * sp * vy) * DT;
+    x += vx * DT; y += vy * DT; t += DT;
+    if (y <= 0) return null;
+    const px = p.x + p.vx * t;
+    const depan = (x - px) * p.hadap;
+    if (x * p.sisi >= -0.05 && depan >= DEPAN_MIN && depan <= DEPAN_MAX && y >= 0.06 && y <= atas) return t;
+  }
+  return null;
+}
+
+// Satu langkah otak. Mengembalikan niat { tx, laju, tekan, arah }; lawan langsung menjalankannya,
+// bot uji "saran" hanya mencatatnya supaya skrip uji menekan tombol sungguhan.
+function otakLangkah(i, o, dt) {
+  const lg = laga, p = lg.pemain[i], k = lg.kok, cfg = o.cfg;
+  const pangkalan = p.sisi * cfg.pangkalan;
+  const niat = { tx: pangkalan, laju: cfg.laju, tekan: false, arah: 0, servis: null };
+  if (lg.fase === 'servis') {
+    niat.tx = p.x;
+    if (lg.servis === i && k.dipegang === i) {
+      o.tServis -= dt;
+      if (o.tServis <= 0) niat.servis = acak() < cfg.servisPanjang ? -1 : 0;
+    }
+    return niat;
+  }
+  if (lg.fase !== 'reli') return niat;
+  const datang = k.terbang && k.pemukul !== i;
+  if (datang) {
+    if (o.idPukulan !== k.tPukul) {
+      o.idPukulan = k.tPukul;
+      o.reaksi = cfg.reaksi * (0.85 + 0.3 * acak());
+      o.galat0 = normal() * cfg.galatRamal;
+      o.tSejak = 0; o.biarkan = null; o.ditekan = false; o.mauSmes = null; o.tRencana = 0; o.jenis = null; o.lead = null;
+      o.sasaranLama = p.x;
+    }
+    o.tSejak += dt;
+    if (o.reaksi > 0) {
+      o.reaksi -= dt;
+      niat.tx = o.sasaranLama;
+      niat.laju = cfg.laju * 0.5;
+      return niat;
+    }
+    o.tRencana -= dt;
+    if (o.tRencana <= 0) { rencanakan(i, o); o.tRencana = 0.1; }
+    niat.tx = o.sasaranX + o.galat0 * Math.exp(-o.tSejak / cfg.tauRamal);
+    if (!o.biarkan && !p.ayun && !o.ditekan && o.jenis) {
+      const arah = ARAH_JENIS[o.jenis];
+      const atas = arah === 0 ? JANGKAU_LOMPAT : JANGKAU;
+      let tekan = false;
+      if (zonaKok(i, atas)) {
+        const m = arah === 0 ? p.masuk.lompat : p.masuk.biasa;
+        const tIn = m == null ? 0 : lg.waktu - m;
+        tekan = o.lead >= 0 || tIn >= -o.lead;
+      } else if (o.lead > 0) {
+        const tE = waktuKeZona(i, atas, o.lead + 0.03);
+        tekan = tE !== null && tE <= o.lead;
+      }
+      if (tekan) { niat.tekan = true; niat.arah = arah; }
+    }
+    // Ayunan kosong: coba lagi begitu kok masuk jangkauan.
+    if (o.ditekan && !p.ayun) { o.ditekan = false; o.lead = -0.01; }
+  } else {
+    niat.laju = cfg.laju * cfg.pulih;
+    if (k.terbang && k.pemukul === i) {
+      // Sesudah drop, tunggu sedikit lebih dekat ke net; sesudah lob, kembali ke pangkalan.
+      niat.tx = p.sisi * (k.jenis === 'drop' ? cfg.pangkalan - 0.5 : cfg.pangkalan);
+    }
+  }
+  return niat;
+}
+
+function jalankanNiat(i, o, niat, dt) {
+  const lg = laga, p = lg.pemain[i];
+  if (niat.servis !== null) { tekanPukul(i, niat.servis); return; }
+  if (lg.fase === 'reli') gerakKe(p, niat.tx, niat.laju, o.cfg.percepatan, dt);
+  if (niat.tekan) { if (tekanPukul(i, niat.arah)) o.ditekan = true; }
+}
+
+/* ===== Langkah simulasi ===== */
+const kendali = { kiri: false, kanan: false };
+const kendaliUji = { kiri: false, kanan: false };
+function arahKendali() {
+  const ki = kendali.kiri || ptr.kiri.size > 0 || kendaliUji.kiri;
+  const ka = kendali.kanan || ptr.kanan.size > 0 || kendaliUji.kanan;
+  return (ka ? 1 : 0) - (ki ? 1 : 0);
+}
+
+function perbarui(dt) {
+  const lg = laga;
+  lg.waktu += dt;
+  lg.angin.sekarang = anginSekarang(lg.waktu);
+  if (lg.pengumuman) { lg.pengumuman.t += dt; if (lg.pengumuman.t > lg.pengumuman.lama) lg.pengumuman = null; }
+  if (lg.seruan) lg.seruan.t += dt;
+  for (const d of lg.debu) d.t += dt;
+  for (const b of lg.tumbukan) b.t += dt;
+  while (lg.tumbukan.length && lg.tumbukan[0].t > 0.2) lg.tumbukan.shift();
+  if (lg.debu.length && lg.debu[0].t > 1.2) lg.debu.shift();
+  if (lg.fase === 'mulai' || lg.fase === 'selesai') {
+    for (let i = 0; i < 2; i++) prosesAyun(i, dt);
+    return;
+  }
+  const p0 = lg.pemain[0];
+  if (lg.bot) {
+    const niat = otakLangkah(0, lg.bot, dt);
+    if (lg.bot.mode === 'langsung') jalankanNiat(0, lg.bot, niat, dt);
+    else {
+      // Mode saran: niat disimpan untuk skrip uji, gerak tetap dari tombol sungguhan.
+      const dx = niat.tx - p0.x;
+      lg.saran = { arah: Math.abs(dx) > 0.14 ? Math.sign(dx) : 0, tekan: niat.tekan || (lg.saran && lg.saran.tekan) || false,
+        arahTekan: niat.tekan ? niat.arah : (lg.saran ? lg.saran.arahTekan : 0), servis: niat.servis };
+      if (niat.tekan) lg.bot.ditekan = true;
+      if (lg.fase === 'reli') gerak(p0, arahKendali() * PEMAIN.laju, PEMAIN.percepatan, dt);
+    }
+  } else if (lg.fase === 'reli') {
+    gerak(p0, arahKendali() * PEMAIN.laju, PEMAIN.percepatan, dt);
+  }
+  const o = lg.otak[1];
+  jalankanNiat(1, o, otakLangkah(1, o, dt), dt);
+  if (lg.fase === 'poin') {
+    lg.timer -= dt;
+    // Sambil seruan tampil, kedua pemain berjalan ke posisi servis berikutnya.
+    for (let i = 0; i < 2; i++) {
+      const p = lg.pemain[i];
+      const tx = p.sisi * (lg.servis === i ? POS_SERVIS : POS_TERIMA);
+      gerakKe(p, tx, 2.2, 12, dt);
+    }
+    if (lg.timer <= 0) lanjutSetelahPoin();
+  }
+  if (lg.fase === 'servis') for (const p of lg.pemain) { p.vx = 0; }
+  langkahKok(dt);
+  lacakZona();
+  for (let i = 0; i < 2; i++) prosesAyun(i, dt);
+}
+
+/* ===== Akhir laga dan rekor ===== */
+const KUNCI = 'bulu-tangkis-gang:kemajuan';
+let simpanGagal = false;
+function bacaKemajuan() {
+  try {
+    const v = JSON.parse(localStorage.getItem(KUNCI) || 'null');
+    if (v && typeof v === 'object') return { terbuka: clamp(v.terbuka | 0, 1, 3), terakhir: clamp(v.terakhir | 0, 0, 2), rekor: v.rekor || {} };
+  } catch (e) { /* penyimpanan diblokir atau rusak: mulai dari awal */ }
+  return { terbuka: 1, terakhir: 0, rekor: {} };
+}
+let kemajuan = bacaKemajuan();
+function tulisKemajuan() {
+  try { localStorage.setItem(KUNCI, JSON.stringify(kemajuan)); simpanGagal = false; }
+  catch (e) { simpanGagal = true; }
+}
+
+const ANGKA_KATA = ['Nol', 'Satu', 'Dua', 'Tiga', 'Empat', 'Lima', 'Enam', 'Tujuh', 'Delapan', 'Sembilan', 'Sepuluh', 'Sebelas', 'Dua belas'];
+const kata = n => (n < ANGKA_KATA.length ? ANGKA_KATA[n] : String(n));
+
+function sebabKalah(st, nm) {
+  const daftar = Object.entries(st.hilang).sort((a, b) => b[1] - a[1]);
+  if (!daftar.length) return null;
+  const [kat, n] = daftar[0];
+  const N = kata(n);
+  const T = {
+    'drop-belakang': [`${N} poin ${nm} datang dari drop di dekat net saat kamu di belakang.`, 'Setelah memukul lob, kembali ke tengah lapangan supaya drop masih terkejar.'],
+    drop: [`${N} poin ${nm} datang dari drop tipis di dekat net.`, 'Maju lebih awal begitu lawan memukul pelan, jangan menunggu kok turun.'],
+    'smes-lob-pendek': [`${N} poin ${nm} datang dari smes setelah lobmu jatuh pendek.`, 'Pukul lob saat kok baru masuk jangkauan supaya jatuh dekat garis belakang.'],
+    smes: [`${N} poin ${nm} datang dari smes.`, 'Tunggu di tengah agak ke belakang, dan tekan Pukul begitu lingkaran kapur muncul.'],
+    'lob-depan': [`${N} poin ${nm} datang dari lob yang melewati kepalamu saat kamu dekat net.`, 'Sesudah drop, mundur selangkah ke tengah.'],
+    lob: [`${N} poin ${nm} datang dari lob ke garis belakang.`, 'Mulai mundur begitu kok melambung tinggi; kok jatuh hampir tegak.'],
+    drive: [`${N} poin ${nm} datang dari drive datar.`, 'Siaga di tengah dan balas drive tanpa menahan arah.'],
+    servis: [`${N} poin ${nm} datang langsung dari servis.`, 'Servis pendek jatuh dekat net; bersiap maju begitu kok dipukul.'],
+    'keluar-angin': [`${N} lobmu keluar terbawa angin.`, 'Saat angin searah pukulanmu, ganti lob dengan drop atau drive.'],
+    keluar: [`${N} pukulanmu keluar garis.`, 'Pukul saat kok baru masuk jangkauan; pukulan telat lebih mudah melenceng.'],
+    'net-drop': [`${N} dropmu nyangkut di net.`, 'Drop yang dipukul telat terbang rendah. Tekan Pukul begitu lingkaran kapur muncul.'],
+    'net-drop-angin': [`${N} dropmu tertahan angin dari arah lawan lalu nyangkut di net.`, 'Saat angin bertiup ke arahmu, ganti drop dengan lob atau drive.'],
+    net: [`${N} pukulanmu nyangkut di net.`, 'Kok yang sudah rendah lebih aman diangkat dengan lob.'],
+    meleset: [`Raketmu mengayun kosong ${kata(n).toLowerCase()} kali, dan poinnya lepas.`, 'Tunggu lingkaran kapur muncul di sekitar kok, baru tekan Pukul.'],
+    dibiarkan: [`${N} kok lawan kamu biarkan karena dikira keluar, ternyata jatuh di dalam garis.`, 'Kok jatuh hampir tegak, jadi yang tampak jauh sering masih masuk. Kalau ragu, kejar dan pukul.']
+  };
+  return T[kat] || null;
+}
+
+function akhiriLaga() {
+  const lg = laga, st = lg.stat, lw = lg.lawan;
+  const menang = lg.skor[0] > lg.skor[1];
+  const r = kemajuan.rekor[lw.id] || { menang: 0, terbaik: null, reli: 0 };
+  let rekorBaru = false;
+  if (menang) {
+    r.menang = (r.menang || 0) + 1;
+    const selisih = lg.skor[0] - lg.skor[1];
+    if (!r.terbaik || selisih > r.terbaik[0] - r.terbaik[1]) { r.terbaik = [lg.skor[0], lg.skor[1]]; rekorBaru = true; }
+    kemajuan.terbuka = Math.max(kemajuan.terbuka, Math.min(3, lg.iLawan + 2));
+  }
+  r.reli = Math.max(r.reli || 0, st.reliTerpanjang);
+  kemajuan.rekor[lw.id] = r;
+  kemajuan.terakhir = lg.iLawan;
+  tulisKemajuan();
+  lg.fase = 'selesai';
+  lg.selesai = { menang, rekorBaru, sebab: menang ? null : sebabKalah(st, lw.nama) };
+  tampilkanHasil();
+}
+
+/* ===== Gambar ===== */
+const app = document.getElementById('app');
+const panggung = document.getElementById('panggung');
+const kanvas = document.getElementById('kanvas');
+const ctx = kanvas.getContext('2d');
+const latar = document.createElement('canvas');
+let kam = { W: 1, H: 1, s: 30, cx: 0, gy: 0, d: 10, dpr: 1 };
+let kameraKartu = null;
+let gerakKurang = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let waktuHias = 0;
+
+function temaGelap() {
+  const t = document.documentElement.getAttribute('data-theme');
+  if (t === 'dark') return true;
+  if (t === 'light') return false;
+  return matchMedia('(prefers-color-scheme: dark)').matches;
+}
+// Warna dunia adalah isi adegan, bukan warna antarmuka. Terang = selepas magrib, gelap = larut malam.
+const DUNIA = {
+  terang: {
+    langit: ['#1F2F57', '#34447A', '#77618A', '#CF8862'], siluet: '#2C3156', bintang: null, bulan: null,
+    dinding: ['#9A8971', '#7A8A82', '#937465', '#8A859E', '#A19375'], atap: ['#4E332F', '#3F3E4B', '#5B3F32'],
+    jendela: '#F5CF7C', jendelaMati: '#2B3352', kusen: '#3D3442', jalan: '#4E5262', jalanDekat: '#454857', got: '#363847',
+    cahaya: 'rgba(255, 214, 140, 0.34)', kerucut: 'rgba(255, 222, 160, 0.13)', cahayaDinding: 'rgba(255, 218, 150, 0.32)', kapur: '#F3EEE2', tinta: '#191B27',
+    tiang: '#8D8F9A', kabel: '#151827', lampu: '#FFE6AA', bambu: '#C9A15B', rafia: '#D2473C', jaring: 'rgba(240, 235, 225, 0.55)',
+    bayang: 'rgba(14, 14, 24, 0.38)', tepi: 'rgba(12, 14, 30, 0.42)', bendera: ['#D2473C', '#F2EEE6'], tanaman: '#46624A'
+  },
+  gelap: {
+    langit: ['#050913', '#0A1122', '#131B31', '#1D243D'], siluet: '#121729', bintang: '#E9E4D6', bulan: '#F0E5C2',
+    dinding: ['#6E6555', '#56645E', '#6B5750', '#625E70', '#77705C'], atap: ['#30252A', '#2A2B36', '#3A2C27'],
+    jendela: '#E9BE66', jendelaMati: '#1A2033', kusen: '#241F29', jalan: '#30333F', jalanDekat: '#2A2C37', got: '#1E202A',
+    cahaya: 'rgba(255, 196, 112, 0.36)', kerucut: 'rgba(255, 205, 130, 0.12)', cahayaDinding: 'rgba(255, 200, 120, 0.26)', kapur: '#EDE8DC', tinta: '#11131C',
+    tiang: '#6C6E79', kabel: '#05070E', lampu: '#FFE1A0', bambu: '#B48D4E', rafia: '#C9443A', jaring: 'rgba(232, 228, 218, 0.5)',
+    bayang: 'rgba(0, 0, 0, 0.45)', tepi: 'rgba(0, 0, 6, 0.5)', bendera: ['#C9443A', '#E5E0D5'], tanaman: '#2F4434'
+  }
+};
+let P = DUNIA.terang;
+const FONT_KANVAS = '"Plus Jakarta Sans", system-ui, sans-serif';
+
+const X = x => kam.cx + x * kam.s;
+const Y = y => kam.gy - y * kam.s;
+// Proyeksi miring sederhana: kedalaman gang (z) naik ke atas dan sedikit ke kanan.
+const PX = (x, z) => X(x) + z * kam.d * 0.5;
+const PY = (y, z) => Y(y) - z * kam.d;
+
+function ukur() {
+  const r = panggung.getBoundingClientRect();
+  const W = Math.max(1, Math.round(r.width)), H = Math.max(1, Math.round(r.height));
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  kanvas.width = Math.round(W * dpr); kanvas.height = Math.round(H * dpr);
+  latar.width = kanvas.width; latar.height = kanvas.height;
+  let s, cx;
+  if (kameraKartu) {
+    s = W / kameraKartu.lebar;
+    cx = W / 2 - kameraKartu.pusat * s;
+  } else {
+    // Lapangan 11 m plus sela 0,8 m di tiap ujung harus selalu terlihat; tinggi minimal 7,3 m untuk lob.
+    s = Math.min(W / 12.6, H / 7.3);
+    cx = W / 2;
+  }
+  const gy = H - Math.max(0.62 * s, 24);
+  kam = { W, H, s, cx, gy, d: 0.34 * s, dpr };
+  P = temaGelap() ? DUNIA.gelap : DUNIA.terang;
+  bangunLatar();
+}
+
+// Tata letak rumah dibuat sekali dengan benih tetap, jadi gang selalu sama.
+const RUMAH = (() => {
+  const r = mulberry32(2026), out = [];
+  let x = -21;
+  while (x < 21) {
+    const w = 3.2 + r() * 2.6;
+    out.push({
+      x, w, h: 2.9 + r() * 1.6, warna: (r() * 5) | 0, atap: r() < 0.55 ? 'pelana' : 'datar', warnaAtap: (r() * 3) | 0,
+      jendela: 1 + ((r() * 2.4) | 0), nyala: [r() < 0.6, r() < 0.45, r() < 0.5], pintu: r() < 0.7, pot: r() < 0.6, tingkat: r() < 0.35
+    });
+    x += w + 0.15 + r() * 0.5;
+  }
+  return out;
+})();
+const BINTANG = (() => { const r = mulberry32(99), o = []; for (let n = 0; n < 70; n++) o.push([r(), r() * 0.6, r()]); return o; })();
+
+function bangunLatar() {
+  const c = latar.getContext('2d');
+  const { W, H, s, gy, d } = kam;
+  c.setTransform(kam.dpr, 0, 0, kam.dpr, 0, 0);
+  c.clearRect(0, 0, W, H);
+  const jauh = PY(0, 1.35);
+  // Langit
+  const g = c.createLinearGradient(0, 0, 0, jauh);
+  P.langit.forEach((w, n, a) => g.addColorStop(n / (a.length - 1), w));
+  c.fillStyle = g; c.fillRect(0, 0, W, jauh + 2);
+  if (P.bintang) {
+    c.fillStyle = P.bintang;
+    for (const [bx, by, bz] of BINTANG) { if (by * H > jauh - 40) continue; c.globalAlpha = 0.35 + bz * 0.5; c.fillRect(bx * W, by * H, 1.4, 1.4); }
+    c.globalAlpha = 1;
+  }
+  if (P.bulan) {
+    const bx = X(-4.2), by = Math.max(28, Y(8.6));
+    // Bulan sabit: lingkaran kedua dipotong lewat clip, bukan ditimpa warna langit yang tidak sama dengan gradasinya.
+    const rb = Math.max(9, 0.42 * s);
+    c.save(); c.beginPath(); c.rect(0, 0, W, H); c.arc(bx + rb * 0.43, by - rb * 0.24, rb * 0.95, 0, TAU, true); c.clip();
+    c.fillStyle = P.bulan; c.beginPath(); c.arc(bx, by, rb, 0, TAU); c.fill();
+    c.restore();
+  }
+  // Siluet jauh: menara masjid, tandon air, pohon kelapa.
+  c.fillStyle = P.siluet;
+  const sb = jauh;
+  const kotak = (x, w, h) => c.fillRect(X(x), sb - h * s, w * s, h * s + 1);
+  // Siluet diletakkan relatif terhadap tepi layar supaya tetap terlihat di HP potret yang sempit.
+  const xa = -kam.cx / s, xb = (W - kam.cx) / s;
+  const mx = xb - 2.4;
+  kotak(mx, 0.9, 9.6); c.beginPath(); c.moveTo(X(mx - 0.1), sb - 9.6 * s); c.lineTo(X(mx + 0.45), sb - 10.9 * s); c.lineTo(X(mx + 1.0), sb - 9.6 * s); c.fill();
+  kotak(mx - 0.25, 1.4, 8.4);
+  c.beginPath(); c.arc(X(mx + 2.8), sb - 6.6 * s, 1.5 * s, Math.PI, 0); c.fill(); kotak(mx + 1.3, 3, 6.6);
+  const tx0 = xa + 0.9;
+  kotak(tx0 + 0.65, 0.12, 7.2); kotak(tx0 + 0.25, 0.12, 7.2); c.fillRect(X(tx0), sb - 8.4 * s, 1.6 * s, 1.3 * s);
+  for (const [kx, kh] of [[xa + 3.4, 8.6], [xb + 1.2, 8.2], [xa - 2.6, 7.8]]) {
+    c.strokeStyle = P.siluet; c.lineWidth = Math.max(2, 0.16 * s);
+    c.beginPath(); c.moveTo(X(kx), sb); c.quadraticCurveTo(X(kx + 0.4), sb - kh * 0.5 * s, X(kx + 0.2), sb - kh * s); c.stroke();
+    for (let n = 0; n < 6; n++) {
+      const a = (n / 6) * TAU;
+      c.beginPath(); c.moveTo(X(kx + 0.2), sb - kh * s);
+      c.quadraticCurveTo(X(kx + 0.2 + Math.cos(a) * 0.9), sb - (kh + 0.5 + Math.sin(a) * 0.3) * s, X(kx + 0.2 + Math.cos(a) * 1.6), sb - (kh - 0.6) * s);
+      c.stroke();
+    }
+  }
+  // Rumah di seberang gang
+  const lebarJendela = 0.8;
+  for (const rm of RUMAH) {
+    if (X(rm.x + rm.w) < -20 || X(rm.x) > W + 20) continue;
+    const h = rm.h + (rm.tingkat ? 2.1 : 0);
+    const x0 = X(rm.x), x1 = X(rm.x + rm.w), atasY = sb - h * s;
+    c.fillStyle = P.dinding[rm.warna];
+    c.fillRect(x0, atasY, x1 - x0, sb - atasY);
+    c.fillStyle = P.atap[rm.warnaAtap];
+    if (rm.atap === 'pelana') {
+      c.beginPath(); c.moveTo(x0 - 0.25 * s, atasY + 0.05 * s); c.lineTo((x0 + x1) / 2, atasY - 1.25 * s); c.lineTo(x1 + 0.25 * s, atasY + 0.05 * s); c.closePath(); c.fill();
+    } else {
+      c.fillRect(x0 - 0.1 * s, atasY - 0.3 * s, x1 - x0 + 0.2 * s, 0.32 * s);
+    }
+    c.strokeStyle = P.tinta; c.lineWidth = 1; c.strokeRect(x0 + 0.5, atasY + 0.5, x1 - x0 - 1, sb - atasY);
+    const nJ = rm.jendela;
+    for (let n = 0; n < nJ; n++) {
+      const jx = rm.x + (rm.pintu ? 0.5 : 0.6) + n * (lebarJendela + 0.5) + (rm.pintu ? 1.2 : 0);
+      if (jx + lebarJendela > rm.x + rm.w - 0.3) break;
+      for (let lt = 0; lt < (rm.tingkat ? 2 : 1); lt++) {
+        const jy = 1.1 + lt * 2.0;
+        c.fillStyle = rm.nyala[(n + lt) % 3] ? P.jendela : P.jendelaMati;
+        c.fillRect(X(jx), sb - (jy + 1.0) * s, lebarJendela * s, 1.0 * s);
+        c.strokeStyle = P.kusen; c.lineWidth = Math.max(1, 0.05 * s);
+        c.strokeRect(X(jx), sb - (jy + 1.0) * s, lebarJendela * s, 1.0 * s);
+        c.beginPath(); c.moveTo(X(jx + lebarJendela / 2), sb - (jy + 1.0) * s); c.lineTo(X(jx + lebarJendela / 2), sb - jy * s); c.stroke();
+      }
+    }
+    if (rm.pintu) {
+      c.fillStyle = P.kusen; c.fillRect(X(rm.x + 0.35), sb - 2.0 * s, 0.85 * s, 2.0 * s);
+    }
+    if (rm.pot) {
+      c.fillStyle = P.tanaman;
+      const px = rm.x + rm.w - 0.55;
+      c.beginPath(); c.arc(X(px), sb - 0.55 * s, 0.32 * s, 0, TAU); c.arc(X(px - 0.25), sb - 0.42 * s, 0.24 * s, 0, TAU); c.fill();
+      c.fillStyle = '#9A5B3E'; c.fillRect(X(px - 0.2), sb - 0.3 * s, 0.4 * s, 0.3 * s);
+    }
+  }
+  // Cahaya lampu jalan jatuh ke dinding terdekat: tengah gang terang, ujungnya gelap.
+  c.save();
+  c.beginPath();
+  for (const rm of RUMAH) { const h = rm.h + (rm.tingkat ? 2.1 : 0); c.rect(X(rm.x), sb - h * s, rm.w * s, h * s); }
+  c.clip();
+  const lx0 = PX(0, 0.25), ly0 = PY(4.75, 0.25);
+  const gw = c.createRadialGradient(lx0, ly0, 0, lx0, ly0, 6.5 * s);
+  gw.addColorStop(0, P.cahayaDinding); gw.addColorStop(1, 'rgba(255, 214, 150, 0)');
+  c.fillStyle = gw; c.fillRect(0, 0, W, sb);
+  c.restore();
+  // Jalan gang
+  c.fillStyle = P.jalan; c.fillRect(0, sb, W, H - sb);
+  const dekat = PY(0, -1.3);
+  c.fillStyle = P.jalanDekat; c.fillRect(0, dekat, W, H - dekat);
+  c.fillStyle = P.got; c.fillRect(0, Math.min(H - 4, dekat + 0.25 * s), W, Math.max(4, 0.12 * s));
+  // Genangan cahaya lampu jalan: pusat perhatian adegan, lapangan terang dan ujung gang meredup.
+  c.save();
+  c.translate(X(0), gy); c.scale(1, 0.24);
+  const gc = c.createRadialGradient(0, 0, 0, 0, 0, 7.5 * s);
+  gc.addColorStop(0, P.cahaya); gc.addColorStop(1, 'rgba(255, 210, 140, 0)');
+  c.fillStyle = gc; c.beginPath(); c.arc(0, 0, 7.5 * s, 0, TAU); c.fill();
+  c.restore();
+  // Garis kapur lapangan
+  gambarGarisKapur(c);
+  // Tiang listrik dengan lampu jalan, di seberang gang dekat net.
+  const tx = PX(0.8, 1.25), tb = PY(0, 1.25);
+  c.fillStyle = P.tiang; c.fillRect(tx - 0.09 * s, tb - 6.6 * s, 0.18 * s, 6.6 * s);
+  c.strokeStyle = P.tinta; c.lineWidth = 1; c.strokeRect(tx - 0.09 * s, tb - 6.6 * s, 0.18 * s, 6.6 * s);
+  c.fillRect(tx - 0.5 * s, tb - 6.35 * s, 1.0 * s, 0.1 * s);
+  const lx = PX(0, 0.25), ly = PY(4.75, 0.25);
+  c.strokeStyle = P.tiang; c.lineWidth = Math.max(2, 0.08 * s);
+  c.beginPath(); c.moveTo(tx, tb - 5.1 * s); c.quadraticCurveTo(tx - 0.2 * s, ly - 0.55 * s, lx, ly - 0.12 * s); c.stroke();
+  // Kabel listrik
+  c.strokeStyle = P.kabel; c.lineWidth = 1.2;
+  for (const [hy, sag] of [[6.35, 0.6], [6.0, 0.75]]) {
+    c.beginPath(); c.moveTo(0, tb - (hy - 0.4) * s); c.quadraticCurveTo((tx) / 2, tb - (hy - sag - 0.5) * s, tx, tb - hy * s);
+    c.quadraticCurveTo((tx + W) / 2, tb - (hy - sag) * s, W, tb - (hy - 0.5) * s); c.stroke();
+  }
+  // Kerucut cahaya
+  const kg = c.createLinearGradient(0, ly, 0, gy);
+  kg.addColorStop(0, P.kerucut); kg.addColorStop(1, 'rgba(255, 220, 160, 0)');
+  c.fillStyle = kg;
+  c.beginPath(); c.moveTo(lx - 0.18 * s, ly); c.lineTo(lx + 0.18 * s, ly); c.lineTo(X(4.2), gy); c.lineTo(X(-4.2), gy); c.closePath(); c.fill();
+  // Kap lampu
+  c.fillStyle = P.tinta;
+  c.beginPath(); c.moveTo(lx - 0.28 * s, ly); c.lineTo(lx + 0.28 * s, ly); c.lineTo(lx + 0.14 * s, ly - 0.16 * s); c.lineTo(lx - 0.14 * s, ly - 0.16 * s); c.closePath(); c.fill();
+  c.fillStyle = P.lampu; c.beginPath(); c.ellipse(lx, ly + 0.02 * s, 0.17 * s, 0.07 * s, 0, 0, TAU); c.fill();
+  // Ujung gang meredup
+  const vg = c.createLinearGradient(0, 0, W, 0);
+  vg.addColorStop(0, P.tepi); vg.addColorStop(0.22, 'rgba(0,0,0,0)'); vg.addColorStop(0.78, 'rgba(0,0,0,0)'); vg.addColorStop(1, P.tepi);
+  c.fillStyle = vg; c.fillRect(0, 0, W, H);
+  // Tiang jauh dan jaring rafia (tiang dekat digambar sesudah pemain)
+  gambarNet(c);
+}
+
+function gambarGarisKapur(c) {
+  const r = mulberry32(5);
+  c.strokeStyle = P.kapur; c.lineCap = 'round';
+  const tebal = Math.max(1.6, 0.045 * kam.s);
+  const ruas = (x1, z1, x2, z2) => {
+    const n = 18;
+    for (let i = 0; i < n; i++) {
+      const a = i / n, b = (i + 1) / n - 0.01;
+      c.globalAlpha = 0.62 + r() * 0.33;
+      c.lineWidth = tebal * (0.8 + r() * 0.4);
+      c.beginPath();
+      c.moveTo(PX(lerp(x1, x2, a), lerp(z1, z2, a)), PY(0, lerp(z1, z2, a)));
+      c.lineTo(PX(lerp(x1, x2, b), lerp(z1, z2, b)), PY(0, lerp(z1, z2, b)));
+      c.stroke();
+    }
+  };
+  const zs = 0.85;
+  ruas(-L, -zs, L, -zs); ruas(-L, zs, L, zs);
+  ruas(-L, -zs, -L, zs); ruas(L, -zs, L, zs);
+  c.globalAlpha = 1;
+}
+
+function gambarNet(c) {
+  const s = kam.s, zf = 0.95;
+  // tiang jauh
+  tiangBambu(c, zf);
+  // jaring: kisi rafia tipis antara tali bawah dan tali atas
+  c.strokeStyle = P.jaring; c.lineWidth = 1;
+  const n = 9;
+  for (let i = 0; i <= n; i++) {
+    const z = lerp(-zf, zf, i / n);
+    c.beginPath(); c.moveTo(PX(0, z), PY(NET_BAWAH, z)); c.lineTo(PX(0, z), PY(NET_H, z)); c.stroke();
+  }
+  for (let j = 0; j <= 4; j++) {
+    const y = lerp(NET_BAWAH, NET_H, j / 4);
+    c.beginPath(); c.moveTo(PX(0, -zf), PY(y, -zf)); c.lineTo(PX(0, zf), PY(y, zf)); c.stroke();
+  }
+  // tali rafia atas dan bawah
+  c.strokeStyle = P.tinta; c.lineWidth = Math.max(3, 0.075 * s) + 2;
+  c.beginPath(); c.moveTo(PX(0, -zf), PY(NET_H, -zf)); c.lineTo(PX(0, zf), PY(NET_H, zf)); c.stroke();
+  c.strokeStyle = P.rafia; c.lineWidth = Math.max(3, 0.075 * s);
+  c.beginPath(); c.moveTo(PX(0, -zf), PY(NET_H, -zf)); c.lineTo(PX(0, zf), PY(NET_H, zf)); c.stroke();
+  c.lineWidth = Math.max(1.5, 0.03 * s);
+  c.beginPath(); c.moveTo(PX(0, -zf), PY(NET_BAWAH, -zf)); c.lineTo(PX(0, zf), PY(NET_BAWAH, zf)); c.stroke();
+}
+function tiangBambu(c, z) {
+  const s = kam.s, w = Math.max(3, 0.07 * s);
+  const x = PX(0, z), y0 = PY(0, z), y1 = PY(NET_H + 0.12, z);
+  c.fillStyle = P.tinta; c.fillRect(x - w / 2 - 1, y1 - 1, w + 2, y0 - y1 + 2);
+  c.fillStyle = P.bambu; c.fillRect(x - w / 2, y1, w, y0 - y1);
+  c.fillStyle = P.tinta;
+  for (const ry of [0.45, 0.95, 1.4]) c.fillRect(x - w / 2, PY(ry, z), w, 1);
+}
+
+/* Jemuran dan bendera plastik: penunjuk angin. Kain digeser miring (tepi atas tetap di tali, ujung bawah terbawa)
+   sebanding kekuatan angin; kibarannya hiasan. */
+const geser = (c, a) => c.transform(1, 0, Math.sin(a), 0.1 + 0.9 * Math.cos(a), 0, 0);
+function gambarAngin(c) {
+  const s = kam.s, w = laga ? laga.angin.sekarang : 0;
+  const t = gerakKurang ? 0 : waktuHias;
+  const zj = 1.15;
+  const ax = -4.6, bx = -1.9, hy = 4.05;
+  c.strokeStyle = P.tinta; c.lineWidth = 1.3;
+  c.beginPath(); c.moveTo(PX(ax, zj), PY(hy, zj)); c.quadraticCurveTo(PX((ax + bx) / 2, zj), PY(hy - 0.18, zj), PX(bx, zj), PY(hy, zj)); c.stroke();
+  c.fillStyle = P.tinta;
+  c.fillRect(PX(ax, zj) - 2, PY(hy, zj) - 2, 4, 4); c.fillRect(PX(bx, zj) - 2, PY(hy, zj) - 2, 4, 4);
+  const miring = clamp(w * 1.05, -0.95, 0.95);
+  const kibar = Math.sin(t * (2.2 + Math.abs(w) * 3)) * 0.05 * (0.4 + Math.abs(w));
+  // sarung kotak-kotak
+  const sx = PX(-3.55, zj), sy = PY(hy - 0.1, zj);
+  c.save(); c.translate(sx, sy); geser(c, miring + kibar);
+  const sw = 0.95 * s, sh = 1.15 * s;
+  c.fillStyle = '#7C2F3A'; c.fillRect(-sw / 2, 0, sw, sh);
+  c.strokeStyle = 'rgba(240, 220, 200, 0.45)'; c.lineWidth = Math.max(1, 0.04 * s);
+  for (let n = 1; n < 4; n++) { c.beginPath(); c.moveTo(-sw / 2 + (sw * n) / 4, 0); c.lineTo(-sw / 2 + (sw * n) / 4, sh); c.stroke(); }
+  for (let n = 1; n < 5; n++) { c.beginPath(); c.moveTo(-sw / 2, (sh * n) / 5); c.lineTo(sw / 2, (sh * n) / 5); c.stroke(); }
+  c.fillStyle = '#2E4D63'; c.fillRect(-sw / 2, sh * 0.38, sw, sh * 0.24);
+  c.strokeStyle = P.tinta; c.lineWidth = 1.2; c.strokeRect(-sw / 2, 0, sw, sh);
+  c.restore();
+  // kaos
+  const kx = PX(-2.5, zj), ky = PY(hy - 0.08, zj);
+  c.save(); c.translate(kx, ky); geser(c, miring * 0.85 + kibar * 1.3);
+  const kw = 0.6 * s;
+  c.fillStyle = '#D9D3C4';
+  c.beginPath(); c.moveTo(-kw / 2, 0); c.lineTo(kw / 2, 0); c.lineTo(kw / 2 + 0.15 * s, 0.2 * s); c.lineTo(kw / 2, 0.24 * s); c.lineTo(kw / 2, 0.7 * s);
+  c.lineTo(-kw / 2, 0.7 * s); c.lineTo(-kw / 2, 0.24 * s); c.lineTo(-kw / 2 - 0.15 * s, 0.2 * s); c.closePath(); c.fill();
+  c.strokeStyle = P.tinta; c.lineWidth = 1.1; c.stroke();
+  c.restore();
+  // bendera plastik segitiga melintang di atas gang
+  const fy0 = 5.35, fz = 0.6;
+  const xa = -kam.cx / s - 1, xb = (kam.W - kam.cx) / s + 1;
+  c.strokeStyle = P.tinta; c.lineWidth = 1;
+  c.beginPath();
+  for (let x = xa; x <= xb; x += 0.25) { const yy = fy0 - 0.35 * Math.cos(((x - xa) / (xb - xa)) * TAU) * 0.5 - 0.2; if (x === xa) c.moveTo(PX(x, fz), PY(yy, fz)); else c.lineTo(PX(x, fz), PY(yy, fz)); }
+  c.stroke();
+  let n = 0;
+  for (let x = Math.ceil(xa / 0.75) * 0.75; x <= xb; x += 0.75, n++) {
+    const yy = fy0 - 0.35 * Math.cos(((x - xa) / (xb - xa)) * TAU) * 0.5 - 0.2;
+    c.save(); c.translate(PX(x, fz), PY(yy, fz));
+    geser(c, miring * 0.9 + Math.sin(t * 3.1 + n * 1.7) * 0.07 * (0.3 + Math.abs(w)));
+    c.fillStyle = P.bendera[n % 2];
+    c.beginPath(); c.moveTo(-0.16 * s, 0); c.lineTo(0.16 * s, 0); c.lineTo(0, 0.4 * s); c.closePath(); c.fill();
+    c.strokeStyle = P.tinta; c.lineWidth = 0.8; c.stroke();
+    c.restore();
+  }
+}
+
+function gambarLaron(c) {
+  if (gerakKurang) return;
+  const lx = PX(0, 0.25), ly = PY(4.62, 0.25), s = kam.s;
+  c.fillStyle = 'rgba(255, 240, 200, 0.85)';
+  for (let n = 0; n < 4; n++) {
+    const a = waktuHias * (1.6 + n * 0.37) + n * 2.1;
+    const x = lx + Math.cos(a) * (0.35 + n * 0.12) * s, y = ly + Math.sin(a * 1.3) * (0.2 + n * 0.05) * s + 0.15 * s;
+    c.fillRect(x, y, 2, 2);
+  }
+}
+
+/* ===== Orang ===== */
+function anggota(c, titik, lebar, warna) {
+  const garis = 1.5 / kam.s;
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  c.beginPath(); c.moveTo(titik[0], titik[1]);
+  for (let n = 2; n < titik.length; n += 2) c.lineTo(titik[n], titik[n + 1]);
+  c.strokeStyle = P.tinta; c.lineWidth = lebar + garis * 2; c.stroke();
+  c.strokeStyle = warna; c.lineWidth = lebar; c.stroke();
+}
+const arahV = a => [Math.sin(a), -Math.cos(a)];
+
+function poseOrang(p, i, cfgLaju) {
+  const a = p.ayun;
+  let lenganR = 2.25, siku = 0.35, lenganL = 1.0, condong = clamp(p.vx * p.hadap / cfgLaju, -1, 1) * 0.14;
+  if (a) {
+    const t = a.t;
+    if (a.atas) {
+      if (t < 0.1) { lenganR = lerp(3.75, 2.75, t / 0.1); lenganL = 2.6; }
+      else { lenganR = lerp(2.75, 0.85, Math.min(1, (t - 0.1) / 0.2)); lenganL = lerp(2.6, 0.9, Math.min(1, (t - 0.1) / 0.2)); }
+      siku = 0.15;
+      condong += t < 0.1 ? -0.08 : 0.12;
+    } else {
+      if (t < 0.1) lenganR = lerp(-0.55, 1.15, t / 0.1);
+      else lenganR = lerp(1.15, 2.55, Math.min(1, (t - 0.1) / 0.2));
+      siku = 0.2; lenganL = 1.3;
+      condong += 0.16;
+    }
+  }
+  const lari = Math.min(1, Math.abs(p.vx) / cfgLaju);
+  const fase = p.jarakLari * 2.7;
+  return { lenganR, siku, lenganL, condong, lari, fase };
+}
+
+function gambarOrang(c, p, baju, pose) {
+  const s = kam.s;
+  c.save();
+  c.translate(X(p.x), Y(p.lompat));
+  c.scale(p.hadap * s, -s);
+  const { lenganR, siku, lenganL, condong, lari, fase } = pose;
+  // kaki: paha dan betis, ayunan lari dari jarak tempuh
+  const paha = 0.45, betis = 0.44;
+  const kaki = [];
+  for (let n = 0; n < 2; n++) {
+    const f = fase + n * Math.PI;
+    const diam = n === 0 ? 0.2 : -0.2;
+    const a1 = lerp(diam, 0.62 * Math.sin(f), lari);
+    const b1 = lerp(0.32, 0.2 + 0.7 * Math.max(0, -Math.cos(f)), lari);
+    kaki.push({ a1, b1 });
+  }
+  let pinggulY = 0;
+  for (const k of kaki) pinggulY = Math.max(pinggulY, paha * Math.cos(k.a1) + betis * Math.cos(k.a1 - k.b1));
+  pinggulY = Math.min(pinggulY, 0.9);
+  const hip = [0, pinggulY];
+  const torso = 0.5;
+  const bahu = [hip[0] + Math.sin(condong) * torso, hip[1] + Math.cos(condong) * torso];
+  const kepala = [bahu[0] + Math.sin(condong) * 0.17 + 0.02, bahu[1] + Math.cos(condong) * 0.17];
+  const titikKaki = k => {
+    const [ux, uy] = arahV(k.a1);
+    const lutut = [hip[0] + ux * paha, hip[1] + uy * paha];
+    const [vx, vy] = arahV(k.a1 - k.b1);
+    return [hip[0], hip[1], lutut[0], lutut[1], lutut[0] + vx * betis, lutut[1] + vy * betis];
+  };
+  const lengan = (sudut, tekuk) => {
+    const [ux, uy] = arahV(sudut);
+    const siku1 = [bahu[0] + ux * 0.28, bahu[1] + uy * 0.28];
+    const [vx, vy] = arahV(sudut + tekuk);
+    return [bahu[0], bahu[1], siku1[0], siku1[1], siku1[0] + vx * 0.27, siku1[1] + vy * 0.27];
+  };
+  const warnaKaki = baju.bawah === 'sarung' ? baju.kulit : baju.celana;
+  // lengan belakang
+  anggota(c, lengan(lenganL, 0.4), 0.085, baju.kulit);
+  // kaki belakang lalu depan
+  const kb = titikKaki(kaki[1]), kd = titikKaki(kaki[0]);
+  anggota(c, kb, 0.11, warnaKaki);
+  if (baju.bawah !== 'sarung') {
+    anggota(c, [kb[2], kb[3], kb[4], kb[5]], 0.1, baju.kulit);
+    anggota(c, [kb[2], kb[3], kb[0], kb[1]], 0.12, baju.celana);
+  }
+  anggota(c, kd, 0.11, warnaKaki);
+  if (baju.bawah !== 'sarung') {
+    anggota(c, [kd[2], kd[3], kd[4], kd[5]], 0.1, baju.kulit);
+    anggota(c, [kd[2], kd[3], kd[0], kd[1]], 0.12, baju.celana);
+    if (baju.strip) anggota(c, [kd[0] + 0.03, kd[1] - 0.02, kd[2] + 0.03, kd[3]], 0.025, baju.strip);
+  }
+  // sandal
+  c.fillStyle = P.tinta;
+  for (const k of [kb, kd]) c.fillRect(k[4] - 0.06, k[5] - 0.03, 0.2, 0.05);
+  // sarung Pak RT menutup paha
+  if (baju.bawah === 'sarung') {
+    c.beginPath();
+    c.moveTo(hip[0] - 0.15, hip[1] + 0.05); c.lineTo(hip[0] + 0.15, hip[1] + 0.05);
+    c.lineTo(hip[0] + 0.25, hip[1] - 0.46); c.lineTo(hip[0] - 0.23, hip[1] - 0.46); c.closePath();
+    c.fillStyle = baju.sarung; c.fill();
+    c.strokeStyle = baju.kotak; c.lineWidth = 0.035;
+    for (const yy of [-0.12, -0.28]) { c.beginPath(); c.moveTo(hip[0] - 0.22, hip[1] + yy); c.lineTo(hip[0] + 0.23, hip[1] + yy); c.stroke(); }
+    c.beginPath(); c.moveTo(hip[0], hip[1] + 0.05); c.lineTo(hip[0] + 0.02, hip[1] - 0.46); c.stroke();
+    c.strokeStyle = P.tinta; c.lineWidth = 1.5 / s;
+    c.beginPath();
+    c.moveTo(hip[0] - 0.15, hip[1] + 0.05); c.lineTo(hip[0] + 0.15, hip[1] + 0.05);
+    c.lineTo(hip[0] + 0.25, hip[1] - 0.46); c.lineTo(hip[0] - 0.23, hip[1] - 0.46); c.closePath(); c.stroke();
+  }
+  // badan
+  const pr = (dx, dy) => [hip[0] + dx * Math.cos(condong) + dy * Math.sin(condong), hip[1] - dx * Math.sin(condong) + dy * Math.cos(condong)];
+  const b1 = pr(-0.14, 0.02), b2 = pr(0.13, 0.02), b3 = pr(0.17, torso + 0.04), b4 = pr(-0.15, torso + 0.04);
+  c.beginPath(); c.moveTo(b1[0], b1[1]); c.lineTo(b2[0], b2[1]); c.lineTo(b3[0], b3[1]); c.lineTo(b4[0], b4[1]); c.closePath();
+  c.fillStyle = baju.kaos; c.fill();
+  c.strokeStyle = P.tinta; c.lineWidth = 1.5 / s; c.stroke();
+  // kepala
+  const r = 0.12;
+  if (baju.kepala === 'kerudung') {
+    c.fillStyle = baju.kerudung;
+    c.beginPath(); c.arc(kepala[0], kepala[1], r + 0.035, 0, TAU); c.fill();
+    c.beginPath(); c.moveTo(kepala[0] - 0.15, kepala[1]); c.lineTo(bahu[0] - 0.2, bahu[1] - 0.12); c.lineTo(bahu[0] + 0.19, bahu[1] - 0.1); c.lineTo(kepala[0] + 0.12, kepala[1] - 0.05); c.closePath(); c.fill();
+    c.strokeStyle = P.tinta; c.lineWidth = 1.5 / s; c.stroke();
+    c.beginPath(); c.arc(kepala[0], kepala[1], r + 0.035, 0, TAU); c.stroke();
+    c.fillStyle = baju.kulit;
+    c.beginPath(); c.ellipse(kepala[0] + 0.045, kepala[1] - 0.01, 0.075, 0.095, 0, 0, TAU); c.fill(); c.stroke();
+  } else {
+    c.fillStyle = baju.kulit;
+    c.beginPath(); c.arc(kepala[0], kepala[1], r, 0, TAU); c.fill();
+    c.strokeStyle = P.tinta; c.lineWidth = 1.5 / s; c.stroke();
+    c.fillStyle = '#1D1916';
+    if (baju.kepala === 'peci') {
+      c.fillStyle = '#1E1E26';
+      c.beginPath(); c.moveTo(kepala[0] - 0.115, kepala[1] + 0.05); c.lineTo(kepala[0] + 0.105, kepala[1] + 0.06);
+      c.lineTo(kepala[0] + 0.095, kepala[1] + 0.17); c.lineTo(kepala[0] - 0.105, kepala[1] + 0.16); c.closePath(); c.fill();
+      c.fillRect(kepala[0] + 0.02, kepala[1] - 0.055, 0.1, 0.03);   // kumis
+    } else if (baju.kepala === 'jabrik') {
+      c.beginPath(); c.moveTo(kepala[0] - 0.13, kepala[1] - 0.02);
+      for (let n = 0; n <= 5; n++) { const a = Math.PI * (1 - n / 5); c.lineTo(kepala[0] + Math.cos(a) * 0.13, kepala[1] + Math.sin(a) * 0.13 + (n % 2 ? 0.07 : 0.02)); }
+      c.lineTo(kepala[0] + 0.12, kepala[1] + 0.02); c.closePath(); c.fill();
+      c.fillStyle = baju.ikat; c.fillRect(kepala[0] - 0.125, kepala[1] + 0.02, 0.25, 0.04);
+    } else {
+      c.beginPath(); c.arc(kepala[0] - 0.01, kepala[1] + 0.02, r + 0.005, Math.PI * 0.05, Math.PI * 1.1); c.fill();
+    }
+    c.fillStyle = P.tinta;
+    c.beginPath(); c.arc(kepala[0] + 0.07, kepala[1] + 0.01, 0.016, 0, TAU); c.fill();
+  }
+  // lengan raket dan raket
+  const lr = lengan(lenganR, siku);
+  anggota(c, lr, 0.085, baju.kulit);
+  const lenganAtas = [lr[0], lr[1], lr[2], lr[3]];
+  anggota(c, lenganAtas, 0.1, baju.kaos);
+  const arahR = lenganR + siku + 0.25;
+  const [rx, ry] = arahV(arahR);
+  const tangan = [lr[4], lr[5]];
+  const leher = [tangan[0] + rx * 0.24, tangan[1] + ry * 0.24];
+  const pusat = [tangan[0] + rx * 0.38, tangan[1] + ry * 0.38];
+  anggota(c, [tangan[0], tangan[1], leher[0], leher[1]], 0.025, '#E2DDD0');
+  c.save(); c.translate(pusat[0], pusat[1]); c.rotate(Math.atan2(ry, rx));
+  c.beginPath(); c.ellipse(0, 0, 0.145, 0.105, 0, 0, TAU);
+  c.fillStyle = 'rgba(235, 230, 220, 0.28)'; c.fill();
+  c.strokeStyle = 'rgba(235, 230, 220, 0.55)'; c.lineWidth = 0.006;
+  for (let n = -2; n <= 2; n++) { c.beginPath(); c.moveTo(n * 0.045, -0.1); c.lineTo(n * 0.045, 0.1); c.stroke(); c.beginPath(); c.moveTo(-0.14, n * 0.035); c.lineTo(0.14, n * 0.035); c.stroke(); }
+  c.beginPath(); c.ellipse(0, 0, 0.145, 0.105, 0, 0, TAU);
+  c.strokeStyle = P.tinta; c.lineWidth = 0.034 + 2 / s; c.stroke();
+  c.strokeStyle = '#3B4A6B'; c.lineWidth = 0.03; c.stroke();
+  c.restore();
+  c.restore();
+}
+
+function gambarBayangOrang(c, p) {
+  const s = kam.s;
+  const geser = Math.sign(p.x || 1) * 0.22;
+  const k = 1 - Math.min(0.6, p.lompat);
+  c.fillStyle = P.bayang;
+  c.beginPath(); c.ellipse(X(p.x + geser), kam.gy, 0.42 * s * k, 0.07 * s * k + 1, 0, 0, TAU); c.fill();
+}
+
+/* ===== Kok ===== */
+function gambarKok(c, x, y, sudut) {
+  const s = kam.s;
+  const r = Math.max(2.8, 0.034 * s), pj = Math.max(10, 0.15 * s), lb = Math.max(5.5, 0.075 * s);
+  c.save(); c.translate(x, y); c.rotate(sudut);
+  c.beginPath();
+  c.moveTo(-r * 0.4, -r * 0.85); c.lineTo(-pj, -lb); c.quadraticCurveTo(-pj - 2, 0, -pj, lb); c.lineTo(-r * 0.4, r * 0.85); c.closePath();
+  c.fillStyle = '#FBF9F3'; c.fill();
+  c.strokeStyle = P.tinta; c.lineWidth = 1.3; c.stroke();
+  c.lineWidth = 0.8; c.strokeStyle = 'rgba(25, 27, 39, 0.5)';
+  for (const f of [-0.5, 0, 0.5]) { c.beginPath(); c.moveTo(-r * 0.5, f * r); c.lineTo(-pj + 1, f * lb * 1.4); c.stroke(); }
+  c.fillStyle = '#E8DCC0';
+  c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fill();
+  c.strokeStyle = P.tinta; c.lineWidth = 1.3; c.stroke();
+  c.fillStyle = '#B23B32'; c.fillRect(-r * 0.75, -r * 0.85, r * 0.4, r * 1.7);
+  c.restore();
+}
+
+function gambar() {
+  const c = ctx;
+  const { W, H, s, dpr } = kam;
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.drawImage(latar, 0, 0);
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (!laga) return;
+  gambarAngin(c);
+  gambarLaron(c);
+  const lg = laga, k = lg.kok;
+  // debu kapur di titik jatuh
+  for (const d of lg.debu) {
+    const a = 1 - d.t / 1.2;
+    c.fillStyle = `rgba(240, 236, 226, ${0.55 * a})`;
+    for (let n = 0; n < 6; n++) { const f = (n / 5 - 0.5) * 2; c.beginPath(); c.arc(X(d.x + f * 0.25 * (0.4 + d.t)), kam.gy - (0.05 + Math.abs(Math.sin(n * 2.3)) * 0.18 * d.t) * s, 2 + d.t * 3, 0, TAU); c.fill(); }
+  }
+  // Goresan kapur di titik kena: makin pas pukulannya, makin panjang goresannya.
+  for (const b of lg.tumbukan) {
+    const a = 1 - b.t / 0.2, r1 = 7, r2 = 9 + 10 * b.kuat + (gerakKurang ? 0 : b.t * 30);
+    c.strokeStyle = `rgba(246, 242, 232, ${a})`; c.lineWidth = 2; c.lineCap = 'round';
+    for (let n = 0; n < 7; n++) { const s0 = (n / 7) * TAU + 0.3; c.beginPath(); c.moveTo(X(b.x) + Math.cos(s0) * r1, Y(b.y) + Math.sin(s0) * r1); c.lineTo(X(b.x) + Math.cos(s0) * r2, Y(b.y) + Math.sin(s0) * r2); c.stroke(); }
+  }
+  // tanda jatuh (masuk atau keluar)
+  if (lg.tanda && (lg.fase === 'poin' || lg.fase === 'selesai')) {
+    const tx = X(lg.tanda.x), ty = kam.gy;
+    c.strokeStyle = P.kapur; c.lineWidth = 2.2;
+    c.setLineDash([4, 3]);
+    c.beginPath(); c.ellipse(tx, ty, 0.32 * s + 6, 0.08 * s + 4, 0, 0, TAU); c.stroke();
+    c.setLineDash([]);
+  }
+  for (const p of lg.pemain) gambarBayangOrang(c, p);
+  const lw = lg.lawan;
+  gambarOrang(c, lg.pemain[1], lw.baju, poseOrang(lg.pemain[1], 1, lw.laju));
+  gambarOrang(c, lg.pemain[0], BAJU_KAMU, poseOrang(lg.pemain[0], 0, PEMAIN.laju));
+  tiangBambu(c, -0.95);
+  // jejak kok cepat
+  if (k.terbang && k.jejak.length > 4) {
+    const v = Math.hypot(k.vx, k.vy);
+    if (v > 7) {
+      c.lineCap = 'round';
+      for (let n = 2; n < k.jejak.length; n += 2) {
+        c.strokeStyle = `rgba(250, 248, 240, ${(n / k.jejak.length) * Math.min(0.6, (v - 7) / 18)})`;
+        c.lineWidth = 2 + (n / k.jejak.length) * 2;
+        c.beginPath(); c.moveTo(X(k.jejak[n - 2]), Y(k.jejak[n - 1])); c.lineTo(X(k.jejak[n]), Y(k.jejak[n + 1])); c.stroke();
+      }
+    }
+  }
+  // kok
+  if (k.terbang || k.nyangkut || k.mendarat || k.dipegang >= 0) {
+    let sudut;
+    if (k.terbang) sudut = Math.atan2(-k.vy, k.vx);
+    else if (k.mendarat) sudut = Math.PI / 2 + (k.x < 0 ? 0.5 : -0.5);
+    else if (k.nyangkut) sudut = Math.PI / 2 * 0.8 * (k.x < 0 ? 1 : -1) + Math.PI / 2 * 0.2;
+    else sudut = Math.PI / 2;
+    k.sudut = sudut;
+    const ky = k.mendarat ? kam.gy - Math.max(2.5, 0.03 * s) : Y(k.y);
+    if (Y(k.y) < 6 && k.terbang) {
+      // Kok di atas layar: panah kapur di tepi atas menunjuk posisinya.
+      const ax = X(k.x);
+      c.fillStyle = P.kapur; c.strokeStyle = P.tinta; c.lineWidth = 1.5;
+      c.beginPath(); c.moveTo(ax, 4); c.lineTo(ax - 8, 16); c.lineTo(ax + 8, 16); c.closePath(); c.fill(); c.stroke();
+    } else gambarKok(c, X(k.x), ky, sudut);
+    // Lingkaran kapur: kok sudah di dalam jangkauan raketmu sekarang.
+    if (k.terbang && lg.fase === 'reli' && !(lg.bot && lg.bot.mode === 'langsung')) {
+      const ar = arahKendali();
+      const atas = ar === 0 ? JANGKAU_LOMPAT : JANGKAU;
+      if (zonaKok(0, atas)) {
+        const rr = Math.max(13, 0.24 * s);
+        c.lineWidth = 4.5; c.strokeStyle = P.tinta;
+        c.beginPath(); c.arc(X(k.x), Y(k.y), rr, 0, TAU); c.stroke();
+        c.lineWidth = 2.4; c.strokeStyle = P.kapur; c.setLineDash([5, 4]);
+        c.beginPath(); c.arc(X(k.x), Y(k.y), rr, 0, TAU); c.stroke();
+        c.setLineDash([]);
+      }
+    }
+  }
+  // label pukulan di atas kepala
+  c.font = `700 ${Math.round(clamp(0.2 * s, 12, 15))}px ${FONT_KANVAS}`;
+  c.textAlign = 'center'; c.textBaseline = 'bottom';
+  for (const p of lg.pemain) {
+    if (!p.label) continue;
+    const a = p.label.t < 0.85 ? 1 : 1 - (p.label.t - 0.85) / 0.25;
+    const ty = Y(1.95 + p.lompat) - (gerakKurang ? 0 : p.label.t * 10);
+    c.globalAlpha = Math.max(0, a);
+    c.lineWidth = 4; c.strokeStyle = P.tinta; c.strokeText(p.label.teks, X(p.x), ty);
+    c.fillStyle = P.kapur; c.fillText(p.label.teks, X(p.x), ty);
+    c.globalAlpha = 1;
+  }
+}
+
+/* ===== Antarmuka ===== */
+const $ = id => document.getElementById(id);
+const el = {
+  skorKamu: $('skor-kamu'), skorLawan: $('skor-lawan'), namaLawan: $('nama-lawan'), skorSr: $('skor-sr'),
+  servisKamu: $('servis-kamu'), servisLawan: $('servis-lawan'), panah: $('panah-angin'), anginKuat: $('angin-kuat'), anginArah: $('angin-arah'),
+  angin: $('angin'), petunjuk: $('petunjuk'), seruan: $('seruan'), seruanJudul: $('seruan-judul'), seruanSub: $('seruan-sub'), umum: $('umum'),
+  lapis: $('lapis'), lembarJudul: $('lembar-judul'), lembarIsi: $('lembar-isi'), lembarTombol: $('lembar-tombol'),
+  dCara: $('d-cara'), dLawan: $('d-lawan'), daftarLawan: $('daftar-lawan'), kKiri: $('k-kiri'), kKanan: $('k-kanan'), kPukul: $('k-pukul')
+};
+const teks = (e, t) => { if (e.textContent !== t) e.textContent = t; };
+function umumkan(t) { el.umum.textContent = ''; setTimeout(() => { el.umum.textContent = t; }, 30); }
+
+let hudLama = '';
+function perbaruiHUD() {
+  const lg = laga;
+  if (!lg) return;
+  const w = lg.angin.dasar;
+  const kunci = [lg.skor[0], lg.skor[1], lg.servis, lg.iLawan, labelAngin(w), Math.sign(w)].join('|');
+  if (kunci !== hudLama) {
+    hudLama = kunci;
+    teks(el.skorKamu, String(lg.skor[0])); teks(el.skorLawan, String(lg.skor[1])); teks(el.namaLawan, lg.lawan.nama);
+    el.servisKamu.classList.toggle('aktif', lg.servis === 0); el.servisLawan.classList.toggle('aktif', lg.servis === 1);
+    teks(el.skorSr, `Kamu ${lg.skor[0]}, ${lg.lawan.nama} ${lg.skor[1]}. Servis: ${lg.servis === 0 ? 'kamu' : lg.lawan.nama}.`);
+    const lab = labelAngin(w);
+    teks(el.anginKuat, 'Angin ' + lab.toLowerCase());
+    teks(el.anginArah, lab === 'Tenang' ? 'hampir tak terasa' : w > 0 ? 'ke arah lawan' : 'ke arahmu');
+    el.panah.classList.toggle('kiri', w < 0);
+    el.panah.style.visibility = lab === 'Tenang' ? 'hidden' : 'visible';
+  }
+  // petunjuk singkat
+  let pt = '';
+  if (lg.pengumuman) pt = lg.pengumuman.teks;
+  else if (lg.fase === 'servis' && lg.servis === 0 && !lg.bot) pt = 'Giliranmu servis: tekan Pukul. Tahan ← (atau tekan sisi lob) untuk servis panjang.';
+  else if (lg.fase === 'servis' && lg.servis === 1) pt = `${lg.lawan.nama} bersiap servis.`;
+  else if (lg.bimbing && lg.fase === 'reli' && lg.stat.pukulan < 5 && lg.kok.terbang && lg.kok.pemukul === 1) pt = 'Kejar kok, lalu tekan Pukul begitu lingkaran kapur muncul di sekitarnya.';
+  if (pt) { teks(el.petunjuk, pt); el.petunjuk.hidden = false; } else el.petunjuk.hidden = true;
+  if (lg.seruan) {
+    teks(el.seruanJudul, lg.seruan.judul); teks(el.seruanSub, lg.seruan.sub); el.seruan.hidden = false;
+  } else el.seruan.hidden = true;
+  el.seruan.style.top = pt ? '' : '14px';
+}
+
+/* Lembar mulai dan hasil */
+let lembarTampil = null;
+function tombolLembar(label, utama, aksi) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'tombol' + (utama ? ' utama' : ''); b.textContent = label;
+  b.addEventListener('click', aksi);
+  return b;
+}
+function bukaLembar(jenis, judul, isiHTML, tombol) {
+  lembarTampil = jenis;
+  el.lembarJudul.textContent = judul;
+  el.lembarIsi.innerHTML = isiHTML;
+  el.lembarIsi.style.display = 'grid'; el.lembarIsi.style.gap = '8px';
+  el.lembarTombol.replaceChildren(...tombol);
+  el.lembarTombol.classList.toggle('satu', tombol.length === 1);
+  el.lapis.hidden = false;
+  requestAnimationFrame(() => { const b = el.lembarTombol.querySelector('.utama') || el.lembarTombol.firstChild; if (b) b.focus(); });
+}
+function tutupLembar() { el.lapis.hidden = true; lembarTampil = null; }
+const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+
+function tampilkanMulai() {
+  const i = Math.min(kemajuan.terakhir, kemajuan.terbuka - 1);
+  const lw = LAWAN[i];
+  siapkanLaga(i, null, 'mulai');
+  const r = kemajuan.rekor[lw.id];
+  const rek = r && r.terbaik ? `<p class="redup">Rekormu lawan ${esc(lw.nama)}: menang ${r.terbaik[0]}-${r.terbaik[1]}.</p>` : '';
+  const tb = [tombolLembar(`Main lawan ${lw.nama}`, true, () => mulaiMain(i)), tombolLembar('Cara main', false, () => bukaDialog(el.dCara))];
+  if (kemajuan.terbuka > 1) tb.push(tombolLembar('Pilih lawan', false, () => bukaDialog(el.dLawan)));
+  bukaLembar('mulai', 'Bulu Tangkis Gang',
+    `<p>Lampu jalan sudah menyala, garis kapur sudah digambar. Malam ini lawanmu ${esc(lw.nama)}, ${esc(lw.julukan)}: ${esc(lw.kenalan.charAt(0).toLowerCase() + lw.kenalan.slice(1))}</p>
+     <p class="redup">Satu gim sampai 11 poin. Gerak dengan ← →, pukul dengan Spasi. Saat memukul, tahan ← untuk lob, → untuk drop, atau tanpa arah untuk smes.</p>${rek}`, tb);
+}
+
+function mulaiMain(i, benih) {
+  tutupLembar();
+  siapkanLaga(i, benih);
+  kemajuan.terakhir = i; tulisKemajuan();
+  // Petunjuk mengejar kok hanya untuk pemain yang belum pernah menang: lima pukulan pertama saja.
+  laga.bimbing = !Object.values(kemajuan.rekor).some(r => r && r.menang);
+  hudLama = '';
+  akumulasi = 0;
+  laga.pengumuman = { teks: `Lawan: ${LAWAN[i].nama}. Angin ${kalimatAngin(laga.angin.dasar)}.${akibatAngin(laga.angin.dasar)}`, t: 0, lama: 3 };
+  umumkan(`Gim dimulai melawan ${LAWAN[i].nama}. Angin ${kalimatAngin(laga.angin.dasar)}. Kamu servis duluan.`);
+  panggung.focus({ preventScroll: true });
+}
+
+function tampilkanHasil() {
+  const lg = laga, st = lg.stat, lw = lg.lawan, h = lg.selesai;
+  const [a, b] = lg.skor;
+  const pasTeks = st.pukulan ? `${st.pas} dari ${st.pukulan}` : '0';
+  const angka = `<div class="angka-hasil">
+      <div><span>Reli terpanjang</span><strong>${st.reliTerpanjang} pukulan</strong></div>
+      <div><span>Pukulan pas</span><strong>${pasTeks}</strong></div>
+      <div><span>Smes masuk</span><strong>${st.smesMasuk}</strong></div></div>`;
+  const simpan = simpanGagal ? '<p class="redup">Rekor tidak bisa disimpan di peramban ini, tapi permainan tetap jalan.</p>' : '';
+  const tb = [];
+  let isi;
+  if (h.menang) {
+    const berikut = LAWAN[lg.iLawan + 1];
+    const rek = h.rekorBaru ? `<p class="redup">Ini kemenangan terbaikmu melawan ${esc(lw.nama)}.</p>` : '';
+    if (berikut) {
+      isi = `<p>Kamu mengalahkan ${esc(lw.nama)} ${a}-${b}. ${esc(berikut.nama)}, ${esc(berikut.julukan)}, sekarang bisa ditantang: ${esc(berikut.kenalan.charAt(0).toLowerCase() + berikut.kenalan.slice(1))}</p>${angka}${rek}${simpan}`;
+      tb.push(tombolLembar(`Lawan ${berikut.nama}`, true, () => mulaiMain(lg.iLawan + 1)));
+      tb.push(tombolLembar(`Tanding lagi lawan ${lw.nama}`, false, () => mulaiMain(lg.iLawan)));
+    } else {
+      isi = `<p>Kamu mengalahkan ${esc(lw.nama)} ${a}-${b}. Tiga tetangga sudah kamu kalahkan; malam ini kamu juara gang.</p>${angka}${rek}${simpan}`;
+      tb.push(tombolLembar(`Tanding lagi lawan ${lw.nama}`, true, () => mulaiMain(lg.iLawan)));
+      tb.push(tombolLembar('Pilih lawan', false, () => bukaDialog(el.dLawan)));
+    }
+    bukaLembar('hasil', `Menang ${a}-${b}`, isi, tb);
+  } else {
+    const sb = h.sebab;
+    isi = (sb ? `<p>${esc(sb[0])}</p><p><b>Saran:</b> ${esc(sb[1])}</p>` : `<p>${esc(lw.nama)} menang ${b}-${a}.</p>`) + angka + simpan;
+    tb.push(tombolLembar(`Tanding lagi lawan ${lw.nama}`, true, () => mulaiMain(lg.iLawan)));
+    tb.push(tombolLembar('Pilih lawan', false, () => bukaDialog(el.dLawan)));
+    bukaLembar('hasil', `Kalah ${a}-${b} dari ${lw.nama}`, isi, tb);
+  }
+  umumkan(`${h.menang ? 'Menang' : 'Kalah'} ${a}-${b}.`);
+}
+
+/* Dialog */
+let dialogTerbuka = 0;
+function isiDaftarLawan() {
+  const li = LAWAN.map((lw, i) => {
+    const buka = i < kemajuan.terbuka;
+    const r = kemajuan.rekor[lw.id];
+    let status = buka ? (r && r.terbaik ? `Rekormu: menang ${r.terbaik[0]}-${r.terbaik[1]}` : 'Belum pernah menang') : `Terbuka setelah mengalahkan ${LAWAN[i - 1].nama}`;
+    return `<li><button type="button" class="pilih-lawan" data-i="${i}" ${buka ? '' : 'aria-disabled="true"'} ${laga && laga.iLawan === i && laga.fase !== 'mulai' ? 'aria-current="true"' : ''}>
+      <b>${esc(lw.nama)}, ${esc(lw.julukan)}</b><span>${esc(lw.kenalan)}</span><span>${esc(status)}</span></button></li>`;
+  }).join('');
+  el.daftarLawan.innerHTML = li;
+  el.daftarLawan.querySelectorAll('.pilih-lawan').forEach(b => b.addEventListener('click', () => {
+    if (b.getAttribute('aria-disabled') === 'true') return;
+    const i = Number(b.dataset.i);
+    el.dLawan.close();
+    mulaiMain(i);
+  }));
+}
+function bukaDialog(d) {
+  if (d.open) return;
+  if (d === el.dLawan) isiDaftarLawan();
+  lepasSemua();
+  d.showModal();
+  dialogTerbuka++;
+  const h = d.querySelector('h2'); if (h) h.focus();
+}
+for (const d of [el.dCara, el.dLawan]) {
+  d.addEventListener('close', () => {
+    dialogTerbuka = Math.max(0, dialogTerbuka - 1);
+    tLalu = null;
+    if (lembarTampil) { const b = el.lembarTombol.querySelector('.utama'); if (b && !el.lapis.hidden) b.focus(); }
+    else panggung.focus({ preventScroll: true });
+  });
+  // Klik di luar kotak dialog menutupnya.
+  d.addEventListener('click', e => { if (e.target === d) d.close(); });
+}
+$('b-cara').addEventListener('click', () => bukaDialog(el.dCara));
+$('b-lawan').addEventListener('click', () => bukaDialog(el.dLawan));
+
+/* ===== Masukan ===== */
+const ptr = { kiri: new Set(), kanan: new Set(), pukul: new Set() };
+function tandaiTahan() {
+  const a = arahKendali();
+  const set = (b, v) => { if (v) b.setAttribute('data-tahan', ''); else b.removeAttribute('data-tahan'); };
+  set(el.kKiri, a < 0 || ptr.kiri.size > 0);
+  set(el.kKanan, a > 0 || ptr.kanan.size > 0);
+  set(el.kPukul, ptr.pukul.size > 0 || pukulDitahan);
+}
+let pukulDitahan = false, tPukulTerakhir = -1;
+function pukulPemain(arahPaksa) {
+  if (!laga || dialogTerbuka || lembarTampil) return;
+  tPukulTerakhir = performance.now();
+  if (laga.bot && laga.bot.mode === 'langsung') return;
+  tekanPukul(0, arahPaksa != null ? arahPaksa : arahKendali() * laga.pemain[0].hadap);
+}
+// Sisi kiri tombol Pukul = lob, sisi kanan = drop, tengah = arah yang sedang ditahan.
+function zonaPukul(e) {
+  const r = el.kPukul.getBoundingClientRect();
+  const f = (e.clientX - r.left) / Math.max(1, r.width);
+  return f < 0.3 ? -1 : f > 0.7 ? 1 : null;
+}
+function lepasSemua() {
+  kendali.kiri = kendali.kanan = false; pukulDitahan = false;
+  for (const s of Object.values(ptr)) s.clear();
+  tandaiTahan();
+}
+const TOMBOL_KIRI = new Set(['ArrowLeft', 'KeyA']), TOMBOL_KANAN = new Set(['ArrowRight', 'KeyD']), TOMBOL_PUKUL = new Set(['Space', 'KeyJ', 'KeyK']);
+window.addEventListener('keydown', e => {
+  if (dialogTerbuka) return;
+  const tgt = e.target;
+  const diTombolLain = tgt instanceof HTMLButtonElement && !tgt.classList.contains('k-arah') && !tgt.classList.contains('k-pukul');
+  if (lembarTampil) return;
+  if (TOMBOL_KIRI.has(e.code)) { kendali.kiri = true; e.preventDefault(); tandaiTahan(); return; }
+  if (TOMBOL_KANAN.has(e.code)) { kendali.kanan = true; e.preventDefault(); tandaiTahan(); return; }
+  if (TOMBOL_PUKUL.has(e.code) || (e.code === 'Enter' && tgt === el.kPukul)) {
+    if (diTombolLain && (e.code === 'Space')) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    // Spasi atau Enter pada tombol arah yang terfokus menahan arah tombol itu.
+    if (tgt === el.kKiri && (e.code === 'Space')) { kendali.kiri = true; tandaiTahan(); return; }
+    if (tgt === el.kKanan && (e.code === 'Space')) { kendali.kanan = true; tandaiTahan(); return; }
+    pukulDitahan = true; tandaiTahan();
+    pukulPemain();
+  }
+});
+window.addEventListener('keyup', e => {
+  if (TOMBOL_KIRI.has(e.code)) kendali.kiri = false;
+  if (TOMBOL_KANAN.has(e.code)) kendali.kanan = false;
+  if (e.code === 'Space' && e.target === el.kKiri) kendali.kiri = false;
+  if (e.code === 'Space' && e.target === el.kKanan) kendali.kanan = false;
+  if (TOMBOL_PUKUL.has(e.code) || e.code === 'Enter') pukulDitahan = false;
+  tandaiTahan();
+});
+window.addEventListener('blur', lepasSemua);
+document.addEventListener('visibilitychange', () => { if (document.hidden) lepasSemua(); tLalu = null; });
+
+// Tiap jari atau tetikus dicatat terpisah lewat pointerId, jadi gerak dan Pukul bisa ditahan bersamaan.
+function pasangTombol(b, kunci, tekan) {
+  b.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if (dialogTerbuka || lembarTampil) return;
+    try { b.setPointerCapture(e.pointerId); } catch (er) { /* tidak semua peramban */ }
+    const baru = ptr[kunci].size === 0;
+    ptr[kunci].add(e.pointerId);
+    if (baru && tekan) tekan(e);
+    tandaiTahan();
+  });
+  const lepas = e => { ptr[kunci].delete(e.pointerId); tandaiTahan(); };
+  b.addEventListener('pointerup', lepas);
+  b.addEventListener('pointercancel', lepas);
+  b.addEventListener('lostpointercapture', lepas);
+  b.addEventListener('contextmenu', e => e.preventDefault());
+  b.addEventListener('keyup', e => { if (e.code === 'Enter') { if (kunci === 'kiri') kendali.kiri = false; if (kunci === 'kanan') kendali.kanan = false; tandaiTahan(); } });
+  b.addEventListener('keydown', e => {
+    if (e.code !== 'Enter' || dialogTerbuka || lembarTampil) return;
+    e.preventDefault();
+    if (kunci === 'kiri') kendali.kiri = true;
+    if (kunci === 'kanan') kendali.kanan = true;
+    tandaiTahan();
+  });
+}
+pasangTombol(el.kKiri, 'kiri');
+pasangTombol(el.kKanan, 'kanan');
+pasangTombol(el.kPukul, 'pukul', e => pukulPemain(zonaPukul(e)));
+// Klik tanpa pointer (misalnya dari pembaca layar) tetap memukul.
+el.kPukul.addEventListener('click', e => { if (e.detail === 0 && performance.now() - tPukulTerakhir > 300) pukulPemain(); });
+
+/* ===== Putaran ===== */
+let beku = false, akumulasi = 0, tLalu = null;
+function bingkai(now) {
+  requestAnimationFrame(bingkai);
+  if (tLalu === null) tLalu = now;
+  let dt = (now - tLalu) / 1000;
+  tLalu = now;
+  if (dt > 0.1) dt = 0.1;
+  const jalan = laga && !beku && !dialogTerbuka;
+  if (jalan) {
+    waktuHias += dt;
+    if (!lembarTampil || laga.fase === 'mulai' || laga.fase === 'selesai') {
+      akumulasi += dt;
+      let n = 0;
+      while (akumulasi >= DT && n < 24) { perbarui(DT); akumulasi -= DT; n++; }
+    }
+  }
+  gambar();
+  perbaruiHUD();
+}
+
+const mqTema = matchMedia('(prefers-color-scheme: dark)');
+const ubahTema = () => { P = temaGelap() ? DUNIA.gelap : DUNIA.terang; bangunLatar(); };
+mqTema.addEventListener('change', ubahTema);
+new MutationObserver(ubahTema).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', e => { gerakKurang = e.matches; });
+new ResizeObserver(() => ukur()).observe(panggung);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { hudLama = ''; });
+
+/* ===== Kait uji ===== */
+window.__buluTangkisGang = {
+  keadaan() {
+    const lg = laga;
+    if (!lg) return null;
+    const k = lg.kok;
+    const pm = p => ({ x: +p.x.toFixed(3), vx: +p.vx.toFixed(3), lompat: +p.lompat.toFixed(3), ayun: p.ayun ? { t: +p.ayun.t.toFixed(3), arah: p.ayun.arah, kena: p.ayun.kena } : null, label: p.label ? p.label.teks : null });
+    return {
+      fase: lg.fase, lawan: lg.lawan.id, iLawan: lg.iLawan, skor: lg.skor.slice(), servis: lg.servis, waktu: +lg.waktu.toFixed(3), reli: lg.reli,
+      pukulanReli: lg.pukulanReli, angin: { dasar: lg.angin.dasar, sekarang: lg.angin.sekarang, label: labelAngin(lg.angin.dasar) },
+      kok: { x: k.x, y: k.y, vx: k.vx, vy: k.vy, terbang: k.terbang, pemukul: k.pemukul, jenis: k.jenis, mutu: k.mutu, nyangkut: k.nyangkut > 0, mendarat: k.mendarat, dipegang: k.dipegang },
+      pemain: pm(lg.pemain[0]), lawanPos: pm(lg.pemain[1]), seruan: lg.seruan ? lg.seruan.judul + ' ' + lg.seruan.sub : null,
+      petunjuk: el.petunjuk.hidden ? null : el.petunjuk.textContent, lembar: lembarTampil, judulLembar: lembarTampil ? el.lembarJudul.textContent : null,
+      isiLembar: lembarTampil ? el.lembarIsi.textContent.replace(/\s+/g, ' ').trim() : null, stat: JSON.parse(JSON.stringify(lg.stat)),
+      selesai: lg.selesai ? { menang: lg.selesai.menang, sebab: lg.selesai.sebab } : null, kemajuan: JSON.parse(JSON.stringify(kemajuan)),
+      dialog: dialogTerbuka, beku, gerakKurang, saran: lg.saran, zonaKamu: zonaKok(0, JANGKAU_LOMPAT), tema: temaGelap() ? 'gelap' : 'terang',
+      skala: kam.s, fokus: document.activeElement ? (document.activeElement.id || document.activeElement.className || document.activeElement.tagName) : null
+    };
+  },
+  masukan(m = {}) { if ('kiri' in m) kendaliUji.kiri = !!m.kiri; if ('kanan' in m) kendaliUji.kanan = !!m.kanan; },
+  pukul(arah) { if (!laga) return false; return tekanPukul(0, arah == null ? arahKendali() * laga.pemain[0].hadap : arah); },
+  maju(detik) {
+    const n = Math.round(detik / DT);
+    for (let i = 0; i < n && laga; i++) perbarui(DT);
+    gambar(); perbaruiHUD();
+    return this.keadaan();
+  },
+  bekukan(b = true) { beku = !!b; akumulasi = 0; tLalu = null; },
+  mulaiLawan(i = 0, benih = 1) { mulaiMain(i, benih); return this.keadaan(); },
+  bukaSemua() { kemajuan.terbuka = 3; tulisKemajuan(); },
+  hapusKemajuan() { kemajuan = { terbuka: 1, terakhir: 0, rekor: {} }; try { localStorage.removeItem(KUNCI); } catch (e) { /* abaikan */ } },
+  aturAngin(w) { laga.angin.dasar = w; laga.angin.sekarang = anginSekarang(laga.waktu); hudLama = ''; },
+  aturSkor(a, b, servisOleh = laga.servis) { laga.skor = [a, b]; laga.servis = servisOleh; hudLama = ''; if (laga.fase === 'servis') mulaiServis(); },
+  taruh(xKamu, xLawan) { if (xKamu != null) laga.pemain[0].x = xKamu; if (xLawan != null) laga.pemain[1].x = xLawan; },
+  taruhKok({ x, y, vx = 0, vy = 0, pemukul = 1, jenis = 'lob' }) {
+    const k = laga.kok;
+    Object.assign(k, kokBaru(), { x, y, vx, vy, terbang: true, pemukul, jenis, tPukul: laga.waktu });
+    laga.fase = 'reli';
+  },
+  // Bot uji untuk sisi kiri: cfg berupa indeks lawan (0-2) atau objek. mode 'langsung' menggerakkan pemain,
+  // mode 'saran' hanya mengisi keadaan().saran supaya skrip menekan tombol sungguhan.
+  botPemain(cfg, mode = 'langsung') {
+    if (cfg == null) { laga.bot = null; laga.saran = null; return; }
+    const dasar = typeof cfg === 'number' ? LAWAN[cfg] : Object.assign({}, LAWAN[1], cfg);
+    laga.bot = buatOtak(Object.assign({}, dasar, { laju: PEMAIN.laju, percepatan: PEMAIN.percepatan, kompensasi: dasar.kompensasiBot != null ? dasar.kompensasiBot : PEMAIN.kompensasi, margin: PEMAIN.margin, smesLaju: PEMAIN.smesLaju, driveLaju: PEMAIN.driveLaju }), 0);
+    laga.bot.mode = mode;
+    laga.bot.tServis = 0.6;
+  },
+  ambilSaran() { const s = laga.saran; if (laga.saran) laga.saran = Object.assign({}, laga.saran, { tekan: false, servis: null }); return s; },
+  prediksi() { const r = ramal(laga.kok, laga.angin.sekarang); return { x: r.darat.x, t: r.darat.t, net: r.net }; },
+  modeKartu(b = true) { app.classList.toggle('kartu', !!b); kameraKartu = b ? { lebar: 8.6, pusat: -0.55 } : null; ukur(); },
+  contohKartu() {
+    this.modeKartu(true);
+    tutupLembar();
+    siapkanLaga(1, 11);
+    const lg = laga;
+    lg.skor = [9, 8];
+    lg.angin.dasar = 0.62; lg.angin.sekarang = 0.62;
+    lg.fase = 'reli';
+    const p = lg.pemain[0], q = lg.pemain[1];
+    p.x = -2.3; p.vx = 0; p.lompat = 0.42; p.tLompat = -1;
+    p.ayun = { t: 0.115, arah: 0, kena: true, atas: true };
+    q.x = 2.2; q.vx = 1.2; q.jarakLari = 0.9;
+    const k = lg.kok;
+    Object.assign(k, kokBaru(), { x: -1.78, y: 3.12, vx: 0, vy: 0, terbang: true, pemukul: 0, jenis: 'smes' });
+    // Lintasan smes yang baru lepas dari raket, supaya jejaknya terlihat.
+    let x = -1.92, y = 3.02, vx = 34, vy = -11;
+    for (let n = 0; n < 4; n++) {
+      const sp = Math.hypot(vx - 0.62, vy); vx -= K * sp * (vx - 0.62) * DT; vy -= (G + K * sp * vy) * DT; x += vx * DT; y += vy * DT;
+      k.jejak.push(x, y);
+    }
+    k.x = x; k.y = y; k.vx = vx; k.vy = vy;
+    for (let n = 0; n < 7; n++) {
+      const sp = Math.hypot(vx - 0.62, vy); vx -= K * sp * (vx - 0.62) * DT; vy -= (G + K * sp * vy) * DT; x += vx * DT; y += vy * DT;
+      k.jejak.push(x, y); k.x = x; k.y = y; k.vx = vx; k.vy = vy;
+    }
+    lg.bot = null;
+    beku = true;
+    waktuHias = 1.3;
+    gambar();
+    return this.keadaan();
+  },
+  palet() { return { dunia: P, tema: temaGelap() ? 'gelap' : 'terang' }; },
+  ukurUlang() { ukur(); gambar(); }
+};
+
+ukur();
+tampilkanMulai();
+requestAnimationFrame(bingkai);
+})();
+</script>
+</body>
+</html>

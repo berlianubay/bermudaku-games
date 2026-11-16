@@ -10,6 +10,8 @@ Arah desain ada di [DESIGN.md](DESIGN.md).
 
 | Game | Folder | Catatan desain |
 |---|---|---|
+| Bola Kampung | `public/games/bola-kampung/` | `docs/games/bola-kampung.md` |
+| Bulu Tangkis Gang | `public/games/bulu-tangkis-gang/` | `docs/games/bulu-tangkis-gang.md` |
 | Layangan Putus | `public/games/layangan-putus/` | `docs/games/layangan-putus.md` |
 | Antre Gorengan | `public/games/antre-gorengan/` | `docs/games/antre-gorengan.md` |
 | Tambal Ban | `public/games/tambal-ban/` | `docs/games/tambal-ban.md` |
